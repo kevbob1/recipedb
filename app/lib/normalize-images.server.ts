@@ -1,4 +1,4 @@
-import { retainedName } from "./scan/image-path";
+import { retainedName, resolveStoredFilePath } from "./scan/image-path";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -9,7 +9,6 @@ import {
   recipePages,
   recipes,
 } from "../db/schema.server";
-import { resolveStoredImagePath } from "./scan/storage.server";
 
 export interface NormalizeResult {
   moved: { recipeId: number; from: string; to: string }[];
@@ -53,7 +52,7 @@ export function normalizeImages(
     const from = row.imageFilename;
     const extension = path.extname(from);
     const to = retainedName(row.id, extension.replace(/^\./, ""));
-    const sourcePath = resolveStoredImagePath(from);
+    const sourcePath = resolveStoredFilePath(getImagesDir(), from);
     const destinationPath = path.join(imagesDir, to);
     if (!sourcePath || !extension || !fs.existsSync(sourcePath)) {
       failed.push({ recipeId: row.id, from, reason: "source-missing" });

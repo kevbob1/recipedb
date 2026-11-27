@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { asc, eq } from "drizzle-orm";
-import { getDataDir, getDb } from "../db/client.server";
+import { getDataDir, getDb, getImagesDir } from "../db/client.server";
 import {
   recipePages,
   recipes,
@@ -9,7 +9,7 @@ import { createDraft } from "./import";
 import { executeSave } from "./draft-store.server";
 import { joinPageText } from "./review-pages";
 import { ingest } from "./scan/recognize-node.server";
-import { resolveStoredImagePath } from "./scan/storage.server";
+import { resolveStoredFilePath } from "./scan/image-path";
 import { rasterizeSourcePdf } from "./scan/rasterize.server";
 import {
   isRecipeReviewed,
@@ -120,7 +120,7 @@ export async function backfillRecipe(
   try {
     let sources = pageSources(recipeId, recipe.imageFilename);
     if (sources.length === 0) {
-      const sourcePath = resolveStoredImagePath(`${recipeId}/source.pdf`);
+      const sourcePath = resolveStoredFilePath(getImagesDir(), `${recipeId}/source.pdf`);
       if (sourcePath && fs.existsSync(sourcePath)) {
         const rasterized = await rasterizeSourcePdf(getDataDir(), recipeId);
         executeSave({
@@ -139,7 +139,7 @@ export async function backfillRecipe(
     const pages = [];
     for (const source of sources) {
       if (!source.imageFilename) throw new Error(`missing-image:page-${source.pageNo}`);
-      const filePath = resolveStoredImagePath(source.imageFilename);
+      const filePath = resolveStoredFilePath(getImagesDir(), source.imageFilename);
       if (!filePath) throw new Error(`missing-image:${source.imageFilename}`);
       const bytes = fs.readFileSync(filePath);
       const result = await deps.recognize({ bytes });

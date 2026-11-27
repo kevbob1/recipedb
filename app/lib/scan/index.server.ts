@@ -30,7 +30,6 @@ export {
   deleteRecipeImage,
   readStoredImage,
   reocrRecipe,
-  resolveStoredImagePath,
   saveOriginalScanImage,
   savePageScanImage,
   saveSourcePdf,

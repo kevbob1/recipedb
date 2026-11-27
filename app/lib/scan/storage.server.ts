@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getDb, getImagesDir } from "../../db/client.server";
 import { recipes } from "../../db/schema.server";
+import { resolveStoredFilePath } from "./image-path";
 
 /**
  * Upload ceiling for a scan capture (~15MB). Defined in ./limits so the Add
@@ -204,20 +205,6 @@ export function saveSourcePdf(recipeId: number, bytes: Buffer): string {
   return `${recipeId}/source.pdf`;
 }
 
-/**
- * Resolve a stored relative filename to an absolute path, refusing anything
- * that escapes DATA_DIR/images/. Returns null for a traversal attempt.
- */
-export function resolveStoredImagePath(filename: string): string | null {
-  const root = getImagesDir();
-  const resolved = path.resolve(root, filename);
-  const rel = path.relative(root, resolved);
-  if (rel.length === 0 || rel.startsWith("..") || path.isAbsolute(rel)) {
-    return null;
-  }
-  return resolved;
-}
-
 /** Point a recipe row at its retained capture (null clears it). */
 export function attachImageFilename(
   recipeId: number,
@@ -254,7 +241,7 @@ const STORED_CONTENT_TYPES: Record<string, string> = {
 export function readStoredImage(
   filename: string,
 ): { bytes: Buffer; contentType: string } | null {
-  const filePath = resolveStoredImagePath(filename);
+  const filePath = resolveStoredFilePath(getImagesDir(), filename);
   if (!filePath) return null;
   let bytes: Buffer;
   try {
@@ -310,7 +297,7 @@ export async function reocrRecipe(
       `Recipe #${id} has no retained scan capture.`,
     );
   }
-  const filePath = resolveStoredImagePath(row.imageFilename);
+  const filePath = resolveStoredFilePath(getImagesDir(), row.imageFilename);
   if (!filePath) {
     throw new ScanImageError(
       "image-missing",

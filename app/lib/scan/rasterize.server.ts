@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { isStoredPath } from "./image-path";
+import { isStoredPath, resolveStoredFilePath } from "./image-path";
 
 export interface RasterizedPage {
   pageNumber: number;
@@ -40,13 +40,9 @@ function runPdftoppm(sourcePdf: string, outputPrefix: string): Promise<void> {
   });
 }
 
-export function storedPath(imagesDir: string, filename: string): string {
-  if (!isStoredPath(filename)) throw new Error("invalid-stored-image-path");
-  const resolved = path.resolve(imagesDir, filename);
-  const relative = path.relative(imagesDir, resolved);
-  if (relative.length === 0 || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error("invalid-stored-image-path");
-  }
+function mustStoredPath(imagesDir: string, filename: string): string {
+  const resolved = isStoredPath(filename) ? resolveStoredFilePath(imagesDir, filename) : null;
+  if (!resolved) throw new Error("invalid-stored-image-path");
   return resolved;
 }
 
@@ -64,7 +60,10 @@ export async function rasterizeSourcePdf(
     throw new Error("invalid-recipe-id");
   }
   const imagesDir = path.resolve(dataDir, "images");
-  const sourcePdf = storedPath(imagesDir, `${recipeId}/source.pdf`);
+  if (!fs.existsSync(imagesDir)) {
+    throw new Error(`source-pdf-missing:${recipeId}`);
+  }
+  const sourcePdf = mustStoredPath(imagesDir, `${recipeId}/source.pdf`);
   if (!fs.existsSync(sourcePdf) || !fs.statSync(sourcePdf).isFile()) {
     throw new Error(`source-pdf-missing:${recipeId}`);
   }
@@ -90,8 +89,7 @@ export async function rasterizeSourcePdf(
     for (const [index, page] of rendered.entries()) {
       const pageNumber = index + 1;
       const imageFilename = `${recipeId}/page-${pageNumber}.png`;
-      if (!isStoredPath(imageFilename)) throw new Error("invalid-stored-image-path");
-      const destination = storedPath(imagesDir, imageFilename);
+      const destination = mustStoredPath(imagesDir, imageFilename);
       fs.renameSync(path.join(tempDir, page.name), destination);
       pages.push({
         pageNumber,

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { rasterizeSourcePdf, storedPath } from "./rasterize.server";
+import { rasterizeSourcePdf } from "./rasterize.server";
 
 const tempDirs: string[] = [];
 
@@ -127,30 +127,5 @@ describe("rasterizeSourcePdf", () => {
     } finally {
       process.env.PATH = savedPath;
     }
-  });
-});
-
-describe("storedPath", () => {
-  const imagesDir = path.join(os.tmpdir(), "recipedb-stored-path");
-
-  it("rejects filenames that are not retained recipe-relative paths", () => {
-    expect(() => storedPath(imagesDir, "../escape.png")).toThrow(
-      "invalid-stored-image-path",
-    );
-    expect(() => storedPath(imagesDir, "_staging/uuid.webp")).toThrow(
-      "invalid-stored-image-path",
-    );
-  });
-
-  it("rejects retained-form filenames that resolve outside the images dir", () => {
-    expect(() => storedPath(imagesDir, "1/../../outside.png")).toThrow(
-      "invalid-stored-image-path",
-    );
-  });
-
-  it("accepts a retained path inside the images dir", () => {
-    expect(storedPath(imagesDir, "1/page-1.png")).toBe(
-      path.resolve(imagesDir, "1/page-1.png"),
-    );
   });
 });

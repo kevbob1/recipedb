@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import { asc, eq } from "drizzle-orm";
-import { getDb } from "../../db/client.server";
+import { getDb, getImagesDir } from "../../db/client.server";
 import { recipePages, recipes } from "../../db/schema.server";
 import { executeSave } from "../draft-store.server";
 import { createDraft } from "../import";
 import { joinPageText } from "../review-pages";
 import { isRecipeReviewed } from "./training-samples.server";
 import { ingest } from "./recognize-node.server";
-import { resolveStoredImagePath } from "./storage.server";
+import { resolveStoredFilePath } from "./image-path";
 
 export type ReparseStatus = "reparsed" | "skipped" | "error";
 
@@ -91,7 +91,7 @@ export async function reparseRecipe(
       if (!source.imageFilename) {
         throw new Error(`missing-image:page-${source.pageNo}`);
       }
-      const filePath = resolveStoredImagePath(source.imageFilename);
+      const filePath = resolveStoredFilePath(getImagesDir(), source.imageFilename);
       if (!filePath) throw new Error(`missing-image:${source.imageFilename}`);
       const result = await deps.recognize({ bytes: fs.readFileSync(filePath) });
       pages.push({

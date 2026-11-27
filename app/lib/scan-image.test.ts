@@ -31,6 +31,7 @@ import { runMigrations } from "../db/migrate.server";
 import { withDb } from "./testing/with-db";
 import { blankDraft, type RecipeDraft } from "./draft";
 import { deleteRecipe, executeSave, loadDraft } from "./draft-store.server";
+import { resolveStoredFilePath } from "./scan/image-path";
 import {
   MAX_SCAN_UPLOAD_BYTES,
   ScanImageError,
@@ -38,7 +39,6 @@ import {
   handleReOcrRequest,
   handleScanImageRequest,
   reocrRecipe,
-  resolveStoredImagePath,
   saveOriginalScanImage,
   savePageScanImage,
   saveSourcePdf,
@@ -219,8 +219,8 @@ describe("validateScanUpload", () => {
   });
 
   it("refuses paths that escape the images directory", () => {
-    expect(resolveStoredImagePath("../recipes.db")).toBeNull();
-    expect(resolveStoredImagePath("12/original.png")).toBe(
+    expect(resolveStoredFilePath(getImagesDir(), "../recipes.db")).toBeNull();
+    expect(resolveStoredFilePath(getImagesDir(), "12/original.png")).toBe(
       path.join(getImagesDir(), "12", "original.png"),
     );
   });

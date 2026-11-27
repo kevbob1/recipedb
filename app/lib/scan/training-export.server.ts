@@ -4,7 +4,7 @@ import type Database from "better-sqlite3";
 import type { Pack } from "tar-stream";
 import { getRawSqlite } from "../../db/client.server";
 import { isAccepted } from "./training-samples.server";
-import { isStoredPath } from "./image-path";
+import { isStoredPath, resolveStoredFilePath } from "./image-path";
 
 interface TrainingSample {
   recipe_id: number;
@@ -117,16 +117,14 @@ export function collectTrainingExport(
       skippedMissing.push(`${sampleName} (${filename})`);
       continue;
     }
-    const sourceImage = path.resolve(imageRoot, filename);
+    const resolved = resolveStoredFilePath(imageRoot, filename);
+    if (!resolved) {
+      skippedMissing.push(`${sampleName} (${filename})`);
+      continue;
+    }
     let imageContents: Buffer;
     try {
-      const realImageRoot = fs.realpathSync(imageRoot);
-      const realSourceImage = fs.realpathSync(sourceImage);
-      if (!realSourceImage.startsWith(`${realImageRoot}${path.sep}`)) {
-        skippedMissing.push(`${sampleName} (${filename})`);
-        continue;
-      }
-      imageContents = fs.readFileSync(realSourceImage);
+      imageContents = fs.readFileSync(resolved);
     } catch {
       skippedMissing.push(`${sampleName} (${filename})`);
       continue;
