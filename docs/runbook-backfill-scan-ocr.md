@@ -3,7 +3,9 @@
 Prerequisite: the image containing ADR-0004 phases 1–4 + 5 and `poppler-utils`
 deployed (`deploy/k8s/deploy.sh`), app serving as the single replica with the
 `recipedb-data` PVC. The runtime image must include Poppler (`pdftoppm`) for
-source-PDF-only legacy scans.
+source-PDF-only legacy scans. Step 6 also requires an image containing commit
+`9474a52` (the `/api/backfill/training-export` route and runtime `tar-stream`
+dependency).
 
 ## What this does
 
@@ -124,12 +126,20 @@ tar -xzf "recipedb-training-${stamp}.tar.gz" -C "recipedb-training-${stamp}"
 ```
 
 The archive extracts as a tesstrain directory (`images/`, `ground-truth/`,
-`filelist.txt`, and `README.md`). Alternatively, send
-`-H "Authorization: Bearer $RECIPEDB_TOKEN"` instead of the cookie jar.
+`filelist.txt`, and `README.md`). The archive README reports exported samples,
+accepted samples skipped for missing/unreadable images, and per-recipe
+UNREVIEWED row counts; use those counts as the work list for Review (or another
+backfill pass) before the next export. POST is read-only: it streams the archive
+and mutates nothing, so it is safe before or after review passes. Only accepted
+training samples are exported; a database predating migration 0003 (no
+`ocr_training_samples` table) errors instead of returning an empty archive.
+Alternatively, send `-H "Authorization: Bearer $RECIPEDB_TOKEN"` instead of the
+cookie jar.
 `npm run ocr:export` against a copy of `/data` remains the offline fallback.
 Training itself (tesstrain) still runs on the host, never in the container.
 
 ### 7. Done
 
 Close the port-forward. Nothing to disarm — the backfill endpoints are
-session-authed and the routes mutate only on explicit POSTs.
+session-authed and mutate only on explicit POSTs; training export is a read-only
+POST.
