@@ -275,12 +275,7 @@ export type SaveCommand =
       capture?: "accept" | "backfill" | "reparse";
       /** Backfill acceptance timestamp; only valid with capture: "backfill". */
       acceptedAt?: Date;
-    }
-  | {
-      /** Persist rasterized page sources without changing recipe fields/samples. */
-      kind: "pages";
-      recipeId: number;
-      pages: unknown;
+      pages?: unknown;
     }
   | { kind: "delete"; recipeId: number };
 
@@ -313,11 +308,7 @@ export type ValidatedSaveCommand =
       recognized: RecipeDraft | null;
       capture: "accept" | "backfill" | "reparse";
       acceptedAt?: Date;
-    }
-  | {
-      kind: "pages";
-      recipeId: number;
-      pages: Omit<NewRecipePage, "recipeId">[];
+      pages?: Omit<NewRecipePage, "recipeId">[];
     }
   | { kind: "delete"; recipeId: number };
 
@@ -419,22 +410,10 @@ export function validateSaveCommand(command: SaveCommand): ValidatedSaveCommand 
           'An acceptance timestamp is only valid with capture: "backfill".',
         );
       }
-      return {
-        kind: "revise",
-        recipeId: requireRecipeId(command.recipeId),
-        prepared: validateDraft(command.draft),
-        recognized:
-          command.recognized == null
-            ? null
-            : decodeDraftPayload(command.recognized),
-        capture,
-        acceptedAt: command.acceptedAt,
-      };
-    }
-    case "pages": {
       const recipeId = requireRecipeId(command.recipeId);
-      const pages = preparePages(command.pages);
-      for (const page of pages) {
+      const pages =
+        command.pages === undefined ? undefined : preparePages(command.pages);
+      for (const page of pages ?? []) {
         if (
           !page.imageFilename ||
           !isStoredPath(page.imageFilename) ||
@@ -446,7 +425,18 @@ export function validateSaveCommand(command: SaveCommand): ValidatedSaveCommand 
           );
         }
       }
-      return { kind: "pages", recipeId, pages };
+      return {
+        kind: "revise",
+        recipeId,
+        prepared: validateDraft(command.draft),
+        recognized:
+          command.recognized == null
+            ? null
+            : decodeDraftPayload(command.recognized),
+        capture,
+        acceptedAt: command.acceptedAt,
+        pages,
+      };
     }
     case "delete":
       return { kind: "delete", recipeId: requireRecipeId(command.recipeId) };

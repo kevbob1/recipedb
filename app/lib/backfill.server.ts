@@ -119,20 +119,16 @@ export async function backfillRecipe(
 
   try {
     let sources = pageSources(recipeId, recipe.imageFilename);
+    let fromSourcePdf = false;
     if (sources.length === 0) {
       const sourcePath = resolveStoredFilePath(getImagesDir(), `${recipeId}/source.pdf`);
       if (sourcePath && fs.existsSync(sourcePath)) {
         const rasterized = await rasterizeSourcePdf(getDataDir(), recipeId);
-        executeSave({
-          kind: "pages",
-          recipeId,
-          pages: rasterized.map(({ pageNumber, imageFilename }) => ({
-            pageNo: pageNumber,
-            imageFilename,
-            text: "",
-          })),
-        });
-        sources = pageSources(recipeId, recipe.imageFilename);
+        sources = rasterized.map(({ pageNumber, imageFilename }) => ({
+          pageNo: pageNumber,
+          imageFilename,
+        }));
+        fromSourcePdf = true;
       }
     }
     if (sources.length === 0) throw new Error("missing-image");
@@ -164,12 +160,24 @@ export async function backfillRecipe(
         text,
       })),
     });
+    // Only the rasterized legacy-PDF branch carries page rows on the command;
+    // existing rows and single-image recipes keep their previous revise
+    // behavior (ADR-0004, third amendment).
     executeSave({
       kind: "revise",
       recipeId,
       draft,
       capture: "backfill",
       acceptedAt: deps.clock(),
+      ...(fromSourcePdf
+        ? {
+            pages: pages.map(({ pageNo, imageFilename, text }) => ({
+              pageNo,
+              imageFilename,
+              text,
+            })),
+          }
+        : {}),
     });
     verifyBackfilledSamples(db, recipeId, pages.length);
     return {

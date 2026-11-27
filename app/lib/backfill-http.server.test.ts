@@ -1,0 +1,189 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { getDb } from "../db/client.server";
+import { ocrTrainingSamples } from "../db/schema.server";
+import { handleBackfillScanOcrRequest } from "./backfill-http.server";
+import { executeSave } from "./draft-store.server";
+import { createDraft } from "./import";
+import { mintToken } from "./tokens.server";
+import { withDb } from "./testing/with-db";
+
+withDb();
+
+function makeRecipe(sourceType: "scan" | "manual" = "scan"): number {
+  const draft = createDraft({ kind: "scan", text: "Module recipe" });
+  draft.sourceType = sourceType;
+  return executeSave({ kind: "new", draft }).recipeId;
+}
+
+function markReviewed(recipeId: number): void {
+  getDb()
+    .insert(ocrTrainingSamples)
+    .values({
+      recipeId,
+      pageNo: 1,
+      imageFilename: null,
+      rawOcrText: "Original OCR",
+      correctedText: "Reviewed OCR",
+      acceptedAt: new Date("2026-01-01T00:00:00.000Z"),
+    })
+    .run();
+}
+
+function request(
+  method: string,
+  token?: string,
+  body?: string,
+): Request {
+  return new Request("http://localhost/api/backfill/scan-ocr", {
+    method,
+    headers: {
+      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body }),
+  });
+}
+
+function post(token: string, body: unknown): Promise<Response> {
+  return handleBackfillScanOcrRequest(
+    request("POST", token, JSON.stringify(body)),
+  );
+}
+
+/** The unauthenticated handler rejects with the auth seam's 401 Response. */
+function expectUnauthorized(method: string): Promise<void> {
+  return handleBackfillScanOcrRequest(request(method)).then(
+    () => {
+      throw new Error("Expected the handler to reject unauthenticated requests.");
+    },
+    (error: unknown) => {
+      if (!(error instanceof Response)) throw error;
+      expect(error.status).toBe(401);
+    },
+  );
+}
+
+describe("handleBackfillScanOcrRequest", () => {
+  it("requires authentication before any other decision", async () => {
+    await expectUnauthorized("GET");
+    await expectUnauthorized("POST");
+  });
+
+  it("rejects non-GET/POST methods with 405", async () => {
+    const token = mintToken("backfill http methods").secret;
+    for (const method of ["PUT", "DELETE"]) {
+      const response = await handleBackfillScanOcrRequest(request(method, token));
+      expect(response.status).toBe(405);
+      expect(await response.json()).toEqual({ error: "method-not-allowed" });
+    }
+  });
+
+  it("rejects malformed JSON, non-object bodies, and bad recipe ids", async () => {
+    const token = mintToken("backfill http validation").secret;
+    const invalidJson = await handleBackfillScanOcrRequest(
+      request("POST", token, "{"),
+    );
+    expect(invalidJson.status).toBe(400);
+    expect(await invalidJson.json()).toEqual({ error: "invalid-json" });
+
+    for (const body of ["null", "[]"]) {
+      const invalidBody = await handleBackfillScanOcrRequest(
+        request("POST", token, body),
+      );
+      expect(invalidBody.status).toBe(400);
+      expect(await invalidBody.json()).toEqual({ error: "invalid-body" });
+    }
+
+    for (const recipeId of ["1", 1.5, 0, -1]) {
+      const invalidId = await post(token, { recipeId });
+      expect(invalidId.status).toBe(400);
+      expect(await invalidId.json()).toEqual({ error: "invalid-recipe-id" });
+    }
+  });
+
+  it("lists backfill targets on GET", async () => {
+    const recipeId = makeRecipe();
+    const token = mintToken("backfill http list").secret;
+    const response = await handleBackfillScanOcrRequest(request("GET", token));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await response.json()).toEqual({
+      targets: [{ id: recipeId, title: "Module recipe" }],
+      skipped: [],
+    });
+  });
+
+  it("answers dry runs for both modes from a single code path", async () => {
+    const token = mintToken("backfill http dry run").secret;
+    const targetId = makeRecipe();
+    expect(
+      await (await post(token, { recipeId: targetId, dryRun: true })).json(),
+    ).toEqual({ recipeId: targetId, status: "would-backfill" });
+    expect(
+      await (
+        await post(token, { recipeId: targetId, mode: "reparse", dryRun: true })
+      ).json(),
+    ).toEqual({ recipeId: targetId, status: "would-reparse" });
+
+    const reviewedId = makeRecipe();
+    markReviewed(reviewedId);
+    expect(
+      await (await post(token, { recipeId: reviewedId, dryRun: true })).json(),
+    ).toEqual({ recipeId: reviewedId, status: "skipped-reviewed" });
+    expect(
+      await (
+        await post(token, {
+          recipeId: reviewedId,
+          mode: "reparse",
+          dryRun: true,
+        })
+      ).json(),
+    ).toEqual({ recipeId: reviewedId, status: "skipped-reviewed" });
+    // A forced dry run falls through to the target classification.
+    expect(
+      await (
+        await post(token, { recipeId: reviewedId, force: true, dryRun: true })
+      ).json(),
+    ).toEqual({ recipeId: reviewedId, status: "skipped-not-scan" });
+
+    const manualId = makeRecipe("manual");
+    expect(
+      await (await post(token, { recipeId: manualId, dryRun: true })).json(),
+    ).toEqual({ recipeId: manualId, status: "skipped-not-scan" });
+  });
+
+  it("reports unknown recipes as 404 before mode dispatch", async () => {
+    const token = mintToken("backfill http 404").secret;
+    for (const body of [
+      { recipeId: 999_999 },
+      { recipeId: 999_999, dryRun: true },
+      { recipeId: 999_999, mode: "reparse" },
+    ]) {
+      const response = await post(token, body);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not-found" });
+    }
+  });
+
+  it("live paths fail before OCR when a scan recipe has no sources", async () => {
+    const token = mintToken("backfill http live").secret;
+    const scanId = makeRecipe();
+    const backfill = await post(token, { recipeId: scanId });
+    expect(backfill.status).toBe(200);
+    expect(await backfill.json()).toEqual({
+      recipeId: scanId,
+      status: "failed",
+      error: "missing-image",
+    });
+
+    const manualId = makeRecipe("manual");
+    const reparse = await post(token, { recipeId: manualId, mode: "reparse" });
+    expect(reparse.status).toBe(200);
+    expect(await reparse.json()).toEqual({
+      recipeId: manualId,
+      status: "skipped",
+      reason: "not-scan",
+    });
+  });
+});

@@ -357,11 +357,12 @@ describe("save seam — store commands", () => {
     ).toThrowError(SaveError);
   });
 
-  it("pages command rejects a raster outside the recipe/page convention", () => {
+  it("revise rejects page rows outside the recipe/page convention", () => {
     expect(() =>
       validateSaveCommand({
-        kind: "pages",
+        kind: "revise",
         recipeId: 7,
+        draft: draft("Seam Pages"),
         pages: [
           { pageNo: 1, imageFilename: "8/page-1.png", text: "" },
         ],
@@ -369,18 +370,20 @@ describe("save seam — store commands", () => {
     ).toThrow(/must reference its retained raster/);
     expect(() =>
       validateSaveCommand({
-        kind: "pages",
+        kind: "revise",
         recipeId: 7,
+        draft: draft("Seam Pages"),
         pages: [{ pageNo: 1, imageFilename: null, text: "" }],
       }),
     ).toThrow(/must reference its retained raster/);
   });
 
-  it("pages command on a missing recipe throws not-found", () => {
+  it("revise carrying page rows on a missing recipe throws not-found", () => {
     expect(() =>
       executeSave({
-        kind: "pages",
+        kind: "revise",
         recipeId: 999_999,
+        draft: draft("Seam Pages Missing"),
         pages: [{ pageNo: 1, imageFilename: "999999/page-1.png", text: "" }],
       }),
     ).toThrowError(SaveError);

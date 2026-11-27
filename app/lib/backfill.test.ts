@@ -7,6 +7,7 @@ import {
   ocrTrainingSamples,
   recipePages,
   recipes,
+  saveEvents,
 } from "../db/schema.server";
 import { executeSave } from "./draft-store.server";
 import { backfillRecipe, listBackfillTargets } from "./backfill.server";
@@ -73,7 +74,7 @@ function makePdf(pageCount: number): Buffer {
 }
 
 describe("backfillRecipe", () => {
-  it("rasterizes source-PDF-only recipes, persists page rows through executeSave, then OCRs each raster", async () => {
+  it("rasterizes source-PDF-only recipes and persists pages, OCR, and samples in ONE revise save", async () => {
     const recipeId = makeRecipe();
     const recipeDir = path.join(getImagesDir(), String(recipeId));
     fs.mkdirSync(recipeDir, { recursive: true });
@@ -82,12 +83,15 @@ describe("backfillRecipe", () => {
 
     const result = await backfillRecipe(recipeId, {
       recognize: async ({ bytes }) => {
-        const pageRows = getDb()
-          .select({ pageNo: recipePages.pageNo, imageFilename: recipePages.imageFilename })
-          .from(recipePages)
-          .where(eq(recipePages.recipeId, recipeId))
-          .all();
-        expect(pageRows).toHaveLength(2);
+        // No interim save: the rasterized sources stay in hand until the
+        // single revise, so no page rows exist while OCR runs.
+        expect(
+          getDb()
+            .select({ pageNo: recipePages.pageNo })
+            .from(recipePages)
+            .where(eq(recipePages.recipeId, recipeId))
+            .all(),
+        ).toHaveLength(0);
         seen.push(bytes.toString("hex", 0, 8));
         return {
           text: seen.length === 1 ? "PDF recipe title" : "1 cup flour",
@@ -110,14 +114,62 @@ describe("backfillRecipe", () => {
     ]);
     expect(
       getDb()
-        .select({ pageNo: recipePages.pageNo, imageFilename: recipePages.imageFilename })
+        .select({
+          pageNo: recipePages.pageNo,
+          imageFilename: recipePages.imageFilename,
+          rawOcrText: recipePages.rawOcrText,
+        })
         .from(recipePages)
         .where(eq(recipePages.recipeId, recipeId))
         .orderBy(recipePages.pageNo)
         .all(),
     ).toEqual([
-      { pageNo: 1, imageFilename: `${recipeId}/page-1.png` },
-      { pageNo: 2, imageFilename: `${recipeId}/page-2.png` },
+      {
+        pageNo: 1,
+        imageFilename: `${recipeId}/page-1.png`,
+        rawOcrText: "PDF recipe title",
+      },
+      {
+        pageNo: 2,
+        imageFilename: `${recipeId}/page-2.png`,
+        rawOcrText: "1 cup flour",
+      },
+    ]);
+    // One executeSave per backfill: the ledger holds the creation event and
+    // exactly one backfill revise (ADR-0006) — no interim pass in between.
+    expect(
+      getDb()
+        .select({ captureMode: saveEvents.captureMode })
+        .from(saveEvents)
+        .where(eq(saveEvents.recipeId, recipeId))
+        .all(),
+    ).toEqual([{ captureMode: "save" }, { captureMode: "backfill" }]);
+    // The single revise captured accepted samples for both rasterized pages.
+    expect(
+      getDb()
+        .select({
+          pageNo: ocrTrainingSamples.pageNo,
+          rawOcrText: ocrTrainingSamples.rawOcrText,
+          correctedText: ocrTrainingSamples.correctedText,
+          acceptedAt: ocrTrainingSamples.acceptedAt,
+        })
+        .from(ocrTrainingSamples)
+        .where(eq(ocrTrainingSamples.recipeId, recipeId))
+        .orderBy(ocrTrainingSamples.pageNo)
+        .all(),
+    ).toEqual([
+      {
+        pageNo: 1,
+        rawOcrText: "PDF recipe title",
+        correctedText: "PDF recipe title",
+        acceptedAt: new Date("2026-04-01T00:00:00.000Z"),
+      },
+      {
+        pageNo: 2,
+        rawOcrText: "1 cup flour",
+        correctedText: "1 cup flour",
+        acceptedAt: new Date("2026-04-01T00:00:00.000Z"),
+      },
     ]);
   });
 

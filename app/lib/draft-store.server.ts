@@ -225,41 +225,11 @@ export function executeSave(command: SaveCommand): SaveResult {
         validated.capture,
         validated.acceptedAt,
         validated.recognized,
+        validated.pages,
       );
-    case "pages":
-      return replacePageSources(validated.recipeId, validated.pages);
     case "delete":
       return removeRecipe(validated.recipeId);
   }
-}
-
-/**
- * Persist rasterized page references through the save seam without changing
- * recipe fields or training samples. The following backfill revise writes OCR
- * text and captures samples atomically through the ordinary revise path.
- */
-function replacePageSources(
-  id: number,
-  pages: Omit<NewRecipePage, "recipeId">[],
-): SaveDraftResult {
-  const db = getDb();
-  db.transaction(() => {
-    const existing = db
-      .select({ id: recipes.id })
-      .from(recipes)
-      .where(eq(recipes.id, id))
-      .get();
-    if (!existing) {
-      throw new SaveError("not-found", `Recipe #${id} was not found.`);
-    }
-    db.delete(recipePages).where(eq(recipePages.recipeId, id)).run();
-    if (pages.length > 0) {
-      db.insert(recipePages)
-        .values(pages.map((page) => ({ ...page, recipeId: id })))
-        .run();
-    }
-  });
-  return { recipeId: id, isDraft: true };
 }
 
 /**
@@ -418,6 +388,7 @@ function reviseDraft(
   captureMode: "accept" | "backfill" | "reparse",
   acceptedAt?: Date,
   recognized: RecipeDraft | null = null,
+  pages?: Omit<NewRecipePage, "recipeId">[],
 ): SaveDraftResult {
   const now = new Date();
   const db = getDb();
@@ -438,6 +409,14 @@ function reviseDraft(
     // Replace, do not merge: the review screen's state is the whole truth.
     deleteChildren(id);
     insertChildren(id, prepared);
+    if (pages !== undefined) {
+      db.delete(recipePages).where(eq(recipePages.recipeId, id)).run();
+      if (pages.length > 0) {
+        db.insert(recipePages)
+          .values(pages.map((page) => ({ ...page, recipeId: id })))
+          .run();
+      }
+    }
     // Backfill's destructive raw replacement is owned by scan/training-samples;
     // its mode intentionally skips the ordinary write-once raw lookup.
     captureTrainingSamples(

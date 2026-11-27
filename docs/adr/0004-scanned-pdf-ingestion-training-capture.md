@@ -1,7 +1,7 @@
 # ADR-0004: Scanned-PDF ingestion doubles as OCR training capture
 
 Date: 2026-11-22
-Status: Accepted (amended 2026-11-23: first-persistence capture; amended 2026-11-23: current-page-set and image-layout semantics; amended 2026-11-27: backfill rasterization)
+Status: Accepted (amended 2026-11-23: first-persistence capture; amended 2026-11-23: current-page-set and image-layout semantics; amended 2026-11-27: backfill rasterization; amended 2026-11-27: single-save backfill revise)
 
 ## Context
 
@@ -107,3 +107,17 @@ resolution behavior. The runtime and development images include
 `poppler-utils`. pdfjs + node-canvas was rejected because of native build
 weight; Poppler avoids adding a native Node module while keeping rasterization
 local to the container.
+
+## Amendment (2026-11-27, fourth)
+
+The legacy-PDF backfill pass is now a single save. The Poppler-rasterized page
+rows for a legacy PDF-only Scan persist as part of the one backfill `revise`
+— the interim `kind:"pages"` pass is retired, and `revise` itself gained an
+optional page-row payload carrying the old replace semantics (delete the
+recipe's page rows, insert the provided set, inside the revise's existing
+transaction). Rasterized sources stay in hand between `pdftoppm` and the save:
+no interim persistence, no re-read of page sources. The revise applies the
+same per-page structural validation the retired command used (positive unique
+page numbers, retained `page-<n>` rasters). Raw write-once semantics and the
+one-save-one-event ledger (ADR-0006) are unchanged; existing page rows and
+legacy single-image recipes keep their previous resolution behavior.
