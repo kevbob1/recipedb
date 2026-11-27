@@ -11,6 +11,7 @@
  * module (../lib/scan), which keeps this route exports-only.
  */
 import type { Route } from "./+types/api.re-ocr";
+import { apiFailure } from "../lib/api-error.server";
 import { handleReOcrRequest } from "../lib/scan/index.server";
 
 export async function action({ request }: Route.ActionArgs) {
@@ -18,5 +19,5 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export function loader() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }

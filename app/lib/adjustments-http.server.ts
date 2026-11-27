@@ -12,6 +12,7 @@ import {
 } from "../db/schema.server";
 import { composeDraft } from "./draft-store.server";
 import { deriveRecipeAdjustments } from "./adjustments";
+import { apiFailure } from "./api-error.server";
 import { isAccepted } from "./scan/training-samples.server";
 
 interface WindowOptions {
@@ -32,7 +33,7 @@ function parseWindow(url: URL): WindowOptions | Response {
     (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) ||
     (offset !== undefined && (!Number.isInteger(offset) || offset < 0))
   ) {
-    return Response.json({ error: "invalid-pagination" }, { status: 400 });
+    return apiFailure(400, "invalid-pagination");
   }
   return { limit, offset };
 }
@@ -63,11 +64,11 @@ export function listRecipeSummaries(url: URL): Response {
 export function getRecipeDraft(rawId: string | undefined): Response {
   const id = rawId === undefined ? Number.NaN : Number(rawId);
   if (!Number.isSafeInteger(id) || id < 1) {
-    return Response.json({ error: "not-found" }, { status: 404 });
+    return apiFailure(404, "not-found");
   }
   const db = getDb();
   const recipe = db.select().from(recipes).where(eq(recipes.id, id)).get();
-  if (!recipe) return Response.json({ error: "not-found" }, { status: 404 });
+  if (!recipe) return apiFailure(404, "not-found");
 
   const persisted = {
     fields: {
@@ -114,7 +115,7 @@ export function getRecipeDraft(rawId: string | undefined): Response {
 export function getRecipeHistory(rawId: string | undefined): Response {
   const id = rawId === undefined ? Number.NaN : Number(rawId);
   if (!Number.isSafeInteger(id) || id < 1) {
-    return Response.json({ error: "not-found" }, { status: 404 });
+    return apiFailure(404, "not-found");
   }
   const db = getDb();
   const exists = db
@@ -122,7 +123,7 @@ export function getRecipeHistory(rawId: string | undefined): Response {
     .from(recipes)
     .where(eq(recipes.id, id))
     .get();
-  if (!exists) return Response.json({ error: "not-found" }, { status: 404 });
+  if (!exists) return apiFailure(404, "not-found");
 
   const events = db
     .select()
@@ -153,7 +154,7 @@ export function exportRecipeAdjustments(url: URL): Response {
 
   const source = url.searchParams.get("source");
   if (source !== null && !isSourceType(source)) {
-    return Response.json({ error: "invalid-source" }, { status: 400 });
+    return apiFailure(400, "invalid-source");
   }
   const includeMachine = url.searchParams.get("include") === "machine";
   const acceptedOnly = url.searchParams.get("accepted") === "true";

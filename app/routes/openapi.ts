@@ -1,5 +1,6 @@
 import type { Route } from "./+types/openapi";
 import openApiSpec from "../../docs/openapi.yaml?raw";
+import { apiFailure } from "../lib/api-error.server";
 
 export function loader(_args: Route.LoaderArgs) {
   return new Response(openApiSpec, {
@@ -8,7 +9,7 @@ export function loader(_args: Route.LoaderArgs) {
 }
 
 export function action() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }
 
 export default function OpenApiRoute() {

@@ -16,35 +16,14 @@
  */
 import type { Route } from "./+types/api.save-draft";
 import { requireAuth } from "../lib/auth.server";
-import { SaveError, executeSave } from "../lib/draft-store.server";
+import { executeSave } from "../lib/draft-store.server";
 import { parseSaveBody } from "../lib/save-draft-http.server";
-import { ScanImageError } from "../lib/scan/index.server";
-
-function saveFailure(err: unknown): Response {
-  if (err instanceof ScanImageError) {
-    const status =
-      err.code === "image-too-large" || err.code === "pdf-too-large"
-        ? 413
-        : err.code === "image-write-failed"
-          ? 500
-          : 400;
-    return Response.json({ error: err.code, message: err.message }, { status });
-  }
-  if (err instanceof SaveError) {
-    const status = err.code === "not-found" ? 404 : 400;
-    return Response.json(
-      { error: err.code, message: err.message },
-      { status },
-    );
-  }
-  console.error("[api.save-draft] unexpected error", err);
-  return Response.json({ error: "internal" }, { status: 500 });
-}
+import { apiErrorResponse, apiFailure } from "../lib/api-error.server";
 
 export async function action({ request }: Route.ActionArgs) {
   requireAuth(request, { isApi: true });
   if (request.method !== "POST") {
-    return Response.json({ error: "method-not-allowed" }, { status: 405 });
+    return apiFailure(405, "method-not-allowed");
   }
 
   const command = await parseSaveBody(request);
@@ -53,10 +32,10 @@ export async function action({ request }: Route.ActionArgs) {
   try {
     return Response.json(executeSave(command));
   } catch (err) {
-    return saveFailure(err);
+    return apiErrorResponse(err);
   }
 }
 
 export function loader() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }

@@ -8,25 +8,25 @@
  * sees the raw HTML.
  */
 import type { Route } from "./+types/api.import-url";
-import { ImportError } from "../lib/recipe-scrapers.server";
 import { importUrl } from "../lib/import.server";
 import { requireAuth } from "../lib/auth.server";
+import { apiErrorResponse, apiFailure } from "../lib/api-error.server";
 
 export async function action({ request }: Route.ActionArgs) {
   // Auth gate: no valid session -> 401, before we touch the network.
   requireAuth(request, { isApi: true });
   if (request.method !== "POST") {
-    return Response.json({ error: "method-not-allowed" }, { status: 405 });
+    return apiFailure(405, "method-not-allowed");
   }
   let body: { url?: string };
   try {
     body = (await request.json()) as { url?: string };
   } catch {
-    return Response.json({ error: "bad-json" }, { status: 400 });
+    return apiFailure(400, "bad-json");
   }
   const url = (body.url ?? "").trim();
   if (!url) {
-    return Response.json({ error: "missing-url" }, { status: 400 });
+    return apiFailure(400, "missing-url");
   }
   try {
     const result = await importUrl(url);
@@ -35,14 +35,10 @@ export async function action({ request }: Route.ActionArgs) {
       imageFilename: result.imageFilename,
     });
   } catch (err) {
-    if (err instanceof ImportError) {
-      return Response.json({ error: err.code, message: err.message }, { status: 400 });
-    }
-    console.error("[api.import-url] unexpected error", err);
-    return Response.json({ error: "internal" }, { status: 500 });
+    return apiErrorResponse(err);
   }
 }
 
 export function loader() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }

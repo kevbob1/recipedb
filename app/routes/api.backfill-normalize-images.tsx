@@ -1,4 +1,5 @@
 import type { Route } from "./+types/api.backfill-normalize-images";
+import { apiFailure } from "../lib/api-error.server";
 import { requireAuth } from "../lib/auth.server";
 import { normalizeImages } from "../lib/normalize-images.server";
 
@@ -17,10 +18,10 @@ export async function action({ request }: Route.ActionArgs) {
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "invalid-json" }, { status: 400 });
+    return apiFailure(400, "invalid-json");
   }
   if (!isRecord(body)) {
-    return Response.json({ error: "invalid-body" }, { status: 400 });
+    return apiFailure(400, "invalid-body");
   }
   return Response.json(
     normalizeImages({ keepOrphans: body.keepOrphans === true }),

@@ -8,6 +8,7 @@
  * else.
  */
 import type { Route } from "./+types/api.scan-images.$";
+import { apiFailure } from "../lib/api-error.server";
 import { handleScanImageRequest } from "../lib/scan/index.server";
 
 export function loader({ request, params }: Route.LoaderArgs) {
@@ -15,5 +16,5 @@ export function loader({ request, params }: Route.LoaderArgs) {
 }
 
 export function action() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }

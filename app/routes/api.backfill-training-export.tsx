@@ -1,15 +1,16 @@
 import type { Route } from "./+types/api.backfill-training-export";
+import { apiFailure } from "../lib/api-error.server";
 import { requireAuth } from "../lib/auth.server";
 import { trainingExportResponse } from "../lib/scan/training-export-http.server";
 
 export function loader() {
-  return Response.json({ error: "method-not-allowed" }, { status: 405 });
+  return apiFailure(405, "method-not-allowed");
 }
 
 export function action({ request }: Route.ActionArgs) {
   requireAuth(request, { isApi: true });
   if (request.method !== "POST") {
-    return Response.json({ error: "method-not-allowed" }, { status: 405 });
+    return apiFailure(405, "method-not-allowed");
   }
 
   return trainingExportResponse();

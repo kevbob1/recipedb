@@ -19,18 +19,17 @@ import {
   type SavePageFile,
 } from "./save-command";
 import type { RecipeDraft } from "./draft";
+import { apiFailure } from "./api-error.server";
 
 /** A command ready to dispatch, or a Response the caller should return. */
 export type ParseSaveResult = SaveCommand | { error: Response };
 
 function badRequest(error: string, message?: string): { error: Response } {
-  return {
-    error: Response.json(message ? { error, message } : { error }, { status: 400 }),
-  };
+  return { error: apiFailure(400, error, message) };
 }
 
 function tooLarge(error: string, message: string): { error: Response } {
-  return { error: Response.json({ error, message }, { status: 413 }) };
+  return { error: apiFailure(413, error, message) };
 }
 
 function readRecipeId(value: unknown): number | null | undefined {

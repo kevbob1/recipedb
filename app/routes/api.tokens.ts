@@ -1,9 +1,10 @@
 import type { Route } from "./+types/api.tokens";
+import { apiFailure } from "../lib/api-error.server";
 import { readSessionFromRequest } from "../lib/session.server";
 import { listTokens, mintToken, revokeToken } from "../lib/tokens.server";
 
 function unauthorized(): Response {
-  return Response.json({ error: "unauthorized" }, { status: 401 });
+  return apiFailure(401, "unauthorized");
 }
 
 function hasCookieSession(request: Request): boolean {
@@ -22,10 +23,10 @@ export async function action({ request }: Route.ActionArgs) {
     const rawId = new URL(request.url).searchParams.get("id");
     const id = rawId === null ? Number.NaN : Number(rawId);
     if (!Number.isInteger(id) || id <= 0) {
-      return Response.json({ error: "invalid-id" }, { status: 400 });
+      return apiFailure(400, "invalid-id");
     }
     if (!revokeToken(id)) {
-      return Response.json({ error: "not-found" }, { status: 404 });
+      return apiFailure(404, "not-found");
     }
     return Response.json({ revoked: true });
   }
@@ -34,14 +35,14 @@ export async function action({ request }: Route.ActionArgs) {
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "invalid-json" }, { status: 400 });
+    return apiFailure(400, "invalid-json");
   }
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return Response.json({ error: "invalid-body" }, { status: 400 });
+    return apiFailure(400, "invalid-body");
   }
   const name = "name" in body && typeof body.name === "string" ? body.name.trim() : "";
   if (!name || name.length > 64) {
-    return Response.json({ error: "invalid-name" }, { status: 400 });
+    return apiFailure(400, "invalid-name");
   }
   return Response.json(mintToken(name), { status: 201 });
 }
