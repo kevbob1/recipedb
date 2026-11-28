@@ -46,6 +46,14 @@ _Avoid_: Dish, item, entry
 The machine's answer: the parser's pre-edit field values as captured when a Recipe is persisted. Manual imports have no recognized draft.
 _Avoid_: Parsed result, machine draft
 
+**Reparse**:
+A human-requested reprocess of a stored Scan that replaces page text with fresh recognition; a reviewed Recipe requires explicit force. One of the two modes of Reprocess.
+_Avoid_: Re-OCR, re-import
+
+**Reprocess**:
+Re-running recognition over a stored Scan's retained Originals. Backfill (a machine-origin rewrite) and Reparse (a human-requested replacement) are its two modes, behind one interface.
+_Avoid_: Re-scan, re-ingest
+
 **Review**:
 The pass over a draft where a person confirms or corrects it before it is a kept recipe. Auto-normalization at review is trim-only: whitespace, never content.
 _Avoid_: Approval, QA
