@@ -58,6 +58,10 @@ _Avoid_: Re-scan, re-ingest
 The pass over a draft where a person confirms or corrects it before it is a kept recipe. Auto-normalization at review is trim-only: whitespace, never content.
 _Avoid_: Approval, QA
 
+**Review flow**:
+The shared editor's interaction state and pure draft transitions for reviewing a Draft. The editor renders the flow; the Add flow and review route retain ownership of the Draft.
+_Avoid_: Review workflow
+
 **Scan**:
 An import path where the Provenance is a retained photograph of a recipe (cookbook page, card) rather than a URL. The Scan module owns the whole path — capture storage, image preprocessing, text recognition — behind one interface; camera-decode and server-decode are adapters behind its seam, not separate modules.
 _Avoid_: OCR pipeline, scanner service
