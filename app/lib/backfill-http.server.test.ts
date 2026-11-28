@@ -139,13 +139,14 @@ describe("handleBackfillScanOcrRequest", () => {
           dryRun: true,
         })
       ).json(),
-    ).toEqual({ recipeId: reviewedId, status: "skipped-reviewed" });
-    // A forced dry run falls through to the target classification.
+    ).toEqual({ recipeId: reviewedId, status: "skipped", reason: "reviewed" });
+    // A forced dry run classifies like the live path: the reviewed skip no
+    // longer shadows a forced scan target.
     expect(
       await (
         await post(token, { recipeId: reviewedId, force: true, dryRun: true })
       ).json(),
-    ).toEqual({ recipeId: reviewedId, status: "skipped-not-scan" });
+    ).toEqual({ recipeId: reviewedId, status: "would-backfill" });
 
     const manualId = makeRecipe("manual");
     expect(

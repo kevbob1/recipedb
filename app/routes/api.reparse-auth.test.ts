@@ -150,7 +150,8 @@ describe("reparse action authentication", () => {
     );
     expect(await reviewed.json()).toEqual({
       recipeId: reviewedRecipe,
-      status: "skipped-reviewed",
+      status: "skipped",
+      reason: "reviewed",
     });
 
     const manualRecipe = makeRecipe();
@@ -174,7 +175,8 @@ describe("reparse action authentication", () => {
     );
     expect(await manual.json()).toEqual({
       recipeId: manualRecipe,
-      status: "skipped-not-scan",
+      status: "skipped",
+      reason: "not-scan",
     });
   });
 });

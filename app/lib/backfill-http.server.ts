@@ -3,8 +3,10 @@ import { getDb } from "../db/client.server";
 import { recipes } from "../db/schema.server";
 import { apiFailure } from "./api-error.server";
 import { requireAuth } from "./auth.server";
-import { backfillRecipe, listBackfillTargets } from "./backfill.server";
-import { reparseRecipe } from "./scan/reparse.server";
+import {
+  listReprocessTargets,
+  reprocessScan,
+} from "./scan/reprocess.server";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -15,7 +17,7 @@ export async function handleBackfillScanOcrRequest(
 ): Promise<Response> {
   requireAuth(request, { isApi: true });
   if (request.method === "GET") {
-    return Response.json(listBackfillTargets());
+    return Response.json(listReprocessTargets());
   }
   if (request.method !== "POST") {
     return apiFailure(405, "method-not-allowed");
@@ -45,30 +47,60 @@ export async function handleBackfillScanOcrRequest(
   if (!recipe) return apiFailure(404, "not-found");
 
   const mode = body.mode === "reparse" ? "reparse" : "backfill";
-  if (body.dryRun === true) {
-    const result = listBackfillTargets();
-    const status =
-      body.force !== true &&
-      result.skipped.some((entry) => entry.id === recipeId)
-        ? "skipped-reviewed"
-        : result.targets.some((entry) => entry.id === recipeId)
-          ? mode === "reparse"
-            ? "would-reparse"
-            : "would-backfill"
-          : "skipped-not-scan";
-    return Response.json({ recipeId, status });
-  }
-
-  if (mode === "reparse") {
-    const result = await reparseRecipe(recipeId, undefined, {
-      force: body.force === true,
-    });
-    if (result.reason === "not-found") return apiFailure(404, "not-found");
-    return Response.json(result);
-  }
-  const result = await backfillRecipe(recipeId, undefined, {
+  const result = await reprocessScan({
+    recipeId,
+    mode,
     force: body.force === true,
+    dryRun: body.dryRun === true,
   });
-  if (result.error === "not-found") return apiFailure(404, "not-found");
-  return Response.json(result);
+  if (result.reason === "not-found") return apiFailure(404, "not-found");
+  if (result.status === "planned") {
+    return Response.json({
+      recipeId,
+      status: mode === "reparse" ? "would-reparse" : "would-backfill",
+    });
+  }
+  if (mode === "reparse") {
+    if (result.status === "skipped") {
+      return Response.json({ recipeId, status: "skipped", reason: result.reason });
+    }
+    if (result.status === "failed") {
+      return Response.json({
+        recipeId,
+        status: "error",
+        error: result.reason ?? result.error,
+      });
+    }
+    return Response.json({
+      recipeId,
+      status: "reparsed",
+      fieldsParsed: result.fieldsParsed,
+    });
+  }
+  if (result.status === "skipped") {
+    const status =
+      result.reason === "reviewed"
+        ? "skipped-reviewed"
+        : result.reason === "empty-ocr"
+          ? "skipped-empty-ocr"
+          : "skipped-not-scan";
+    return Response.json({
+      recipeId,
+      status,
+      ...(result.pageCount !== undefined ? { pageCount: result.pageCount } : {}),
+    });
+  }
+  if (result.status === "failed") {
+    return Response.json({
+      recipeId,
+      status: "failed",
+      error: result.reason ?? result.error,
+    });
+  }
+  return Response.json({
+    recipeId,
+    status: "backfilled",
+    pageCount: result.pageCount,
+    confidence: result.confidence,
+  });
 }

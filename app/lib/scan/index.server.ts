@@ -8,8 +8,9 @@
  *   preprocess     sharp decode → shared pixel pipeline → lossless PNG
  *   recognize-node tesseract.js worker (same params as the browser capture path)
  *   http           POST /api/re-ocr transport
+ *   reprocess      backfill and reparse over retained originals
  *
- * Whichever module grows here next, callers keep importing this file — that is
+ * Callers keep importing this file — that is
  * what stops the reason-mixing the architecture review found (a route, a DB
  * helper, an engine wrapper and a tuning harness each knowing part of the scan).
  *
@@ -68,3 +69,12 @@ export {
 export type { OcrParamOverrides, OcrSession } from "./recognize-node.server";
 
 export { handleReOcrRequest, handleScanImageRequest } from "./http.server";
+export { listReprocessTargets, reprocessScan } from "./reprocess.server";
+export type {
+  ReprocessCommand,
+  ReprocessDependencies,
+  ReprocessMode,
+  ReprocessReason,
+  ReprocessResult,
+  ReprocessStatus,
+} from "./reprocess.server";
