@@ -77,7 +77,7 @@ import {
   saveSourcePdf,
   validatePdfUpload,
   validateScanUpload,
-} from "./scan/index.server";
+} from "./scan/storage.server";
 import { captureTrainingSamples } from "./scan/training-samples.server";
 
 // The pure half of the seam lives in ./save-command (payload decode + field

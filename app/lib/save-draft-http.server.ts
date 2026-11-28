@@ -12,7 +12,7 @@
  * from route exports (loader/action/...); a helper exported from the route
  * would be pulled into the client bundle.
  */
-import { MAX_SCAN_UPLOAD_BYTES } from "./scan/index.server";
+import { MAX_SCAN_UPLOAD_BYTES } from "./scan/limits";
 import {
   decodeDraftPayload,
   type SaveCommand,
