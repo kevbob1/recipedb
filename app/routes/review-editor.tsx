@@ -3,7 +3,7 @@
  * /recipes/:id/review, so URL, photo, and manual entries all share one
  * review surface.
  */
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import {
   CATEGORIES,
   type Category,
@@ -16,8 +16,14 @@ import {
   ingredientConfidence,
   setQty,
 } from "../lib/draft";
-import { createDraft } from "../lib/import";
-import { bindPageText, pageTextSetter, reparseSetter } from "../lib/review-pages";
+import {
+  applyOcrPreview,
+  initialReviewSession,
+  reparseDraft,
+  reviewFlowReducer,
+  runReviewOcr,
+  setPageText,
+} from "../lib/review-flow";
 
 export function ReviewEditor({
   draft,
@@ -33,21 +39,14 @@ export function ReviewEditor({
    */
   reOcr?: () => Promise<string>;
 }) {
-  const [ocrPreview, setOcrPreview] = useState<string | null>(null);
-  const [ocrRunning, setOcrRunning] = useState(false);
-  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [session, dispatch] = useReducer(
+    reviewFlowReducer,
+    initialReviewSession,
+  );
 
-  async function runOcr() {
+  function runOcr() {
     if (!reOcr) return;
-    setOcrRunning(true);
-    setOcrError(null);
-    try {
-      setOcrPreview(await reOcr());
-    } catch (err) {
-      setOcrError((err as Error).message ?? "Couldn't re-run OCR.");
-    } finally {
-      setOcrRunning(false);
-    }
+    return runReviewOcr(reOcr, dispatch);
   }
 
   /**
@@ -55,17 +54,11 @@ export function ReviewEditor({
    * Nothing here runs automatically — the preview is the staging area.
    */
   function applyOcr() {
-    if (ocrPreview === null) return;
+    if (session.ocr.status !== "preview") return;
     // The import seam owns the parse stamping (sourceType/category guess);
     // the retained capture is the recipe's, not the fresh text's.
-    setDraft(
-      createDraft({
-        kind: "scan",
-        text: ocrPreview,
-        imageFilename: draft.imageFilename ?? null,
-      }),
-    );
-    setOcrPreview(null);
+    setDraft(applyOcrPreview(draft, session.ocr.text));
+    dispatch({ type: "ocr-applied" });
   }
 
   return (
@@ -172,9 +165,8 @@ export function ReviewEditor({
 
       {draft.pages && draft.pages.length > 0 ? (
         <PageReviewEditor
-          pages={draft.pages}
-          onPageText={pageTextSetter(draft, setDraft)}
-          onReparse={reparseSetter(draft, setDraft)}
+          draft={draft}
+          setDraft={setDraft}
         />
       ) : null}
 
@@ -182,24 +174,24 @@ export function ReviewEditor({
         <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <strong style={{ fontSize: 13 }}>OCR source</strong>
-            <button type="button" onClick={runOcr} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }} disabled={ocrRunning}>
-              {ocrRunning ? "Re-reading…" : "Re-run OCR"}
+            <button type="button" onClick={runOcr} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }} disabled={session.ocr.status === "running"}>
+              {session.ocr.status === "running" ? "Re-reading…" : "Re-run OCR"}
             </button>
           </div>
           <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 0" }}>
             The stored capture is re-read with the current settings. Nothing changes until you approve it.
           </p>
-          {ocrError ? <p style={{ color: "#9a3030", fontSize: 12, margin: "6px 0 0" }}>{ocrError}</p> : null}
-          {ocrPreview !== null ? (
+          {session.ocr.status === "failed" ? <p style={{ color: "#9a3030", fontSize: 12, margin: "6px 0 0" }}>{session.ocr.message}</p> : null}
+          {session.ocr.status === "preview" ? (
             <div style={{ marginTop: 8 }}>
               <pre style={{ background: "#1f1d1a", color: "#f6f4ee", padding: 12, borderRadius: 10, fontSize: 12, whiteSpace: "pre-wrap", overflowX: "auto", maxHeight: 240 }}>
-                {ocrPreview || "(no text recognized)"}
+                {session.ocr.text || "(no text recognized)"}
               </pre>
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                 <button type="button" onClick={applyOcr} style={primaryBtn}>
                   Use this text
                 </button>
-                <button type="button" onClick={() => setOcrPreview(null)} style={ghostBtn}>
+                <button type="button" onClick={() => dispatch({ type: "ocr-discarded" })} style={ghostBtn}>
                   Keep my edits
                 </button>
               </div>
@@ -221,23 +213,22 @@ export function ReviewEditor({
 /**
  * Per-page review section (ADR-0004): each scanned page's raster beside its
  * editable OCR text, with an explicit rebuild of the structured fields. The
- * editing rules live in ../lib/review-pages so they are testable without a
+ * editing rules live in ../lib/review-flow so they are testable without a
  * browser; this component just renders them.
  */
 function PageReviewEditor({
-  pages,
-  onPageText,
-  onReparse,
+  draft,
+  setDraft,
 }: {
-  pages: DraftPage[];
-  onPageText: (pageNo: number, text: string) => void;
-  onReparse: () => void;
+  draft: RecipeDraft;
+  setDraft: (draft: RecipeDraft) => void;
 }) {
+  const pages = draft.pages ?? [];
   return (
     <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13 }}>Scanned pages</strong>
-        <button type="button" onClick={onReparse} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }}>
+        <button type="button" onClick={() => setDraft(reparseDraft(draft))} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }}>
           Re-parse fields from page text
         </button>
       </div>
@@ -258,7 +249,9 @@ function PageReviewEditor({
           ) : null}
           <textarea
             value={page.text}
-            onChange={bindPageText(onPageText, page.pageNo)}
+            onChange={(event) =>
+              setDraft(setPageText(draft, page.pageNo, event.target.value))
+            }
             placeholder={`Text recognized on page ${page.pageNo}…`}
             style={{ ...inputStyle, minHeight: 80, resize: "vertical" }}
           />

@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDraft } from "./import";
+import { joinPageText } from "./scan/page-text";
 import {
-  bindPageText,
-  joinPageText,
-  pageTextSetter,
-  reparseFromPages,
-  reparseSetter,
+  applyOcrPreview,
   createReviewSavePayload,
+  initialReviewSession,
+  reparseDraft,
+  reviewFlowReducer,
   reviewSaveHandler,
-  withPageText,
-} from "./review-pages";
+  runReviewOcr,
+  setPageText,
+  type OcrSession,
+  type ReviewFlowEvent,
+  type ReviewSession,
+} from "./review-flow";
 
 describe("createReviewSavePayload", () => {
   it("pairs the edited draft with the original recognized snapshot", () => {
@@ -80,7 +84,7 @@ describe("joinPageText", () => {
   });
 });
 
-describe("withPageText", () => {
+describe("setPageText", () => {
   it("replaces only the matching page text and updates raw OCR text", () => {
     const draft = createDraft({
       kind: "scan",
@@ -91,7 +95,7 @@ describe("withPageText", () => {
       ],
     });
 
-    const updated = withPageText(draft, 2, "Edited second page");
+    const updated = setPageText(draft, 2, "Edited second page");
 
     expect(updated.pages).toEqual([
       { pageNo: 1, imageFilename: "12/page-1.png", text: "First page" },
@@ -103,34 +107,14 @@ describe("withPageText", () => {
   it("sets pages to an empty array when the draft has no pages", () => {
     const draft = createDraft({ kind: "scan", text: "Single page" });
 
-    const updated = withPageText(draft, 1, "Updated text");
+    const updated = setPageText(draft, 1, "Updated text");
 
     expect(updated.pages).toEqual([]);
     expect(updated.rawOcrText).toBe("");
   });
-
-  it("pageTextSetter updates the draft and synchronized raw OCR text", () => {
-    const draft = createDraft({
-      kind: "scan",
-      text: "First page\n\nSecond page",
-      pages: [
-        { pageNo: 1, imageFilename: null, text: "First page" },
-        { pageNo: 2, imageFilename: null, text: "Second page" },
-      ],
-    });
-    let updated = draft;
-    const setDraft = (next: typeof draft) => {
-      updated = next;
-    };
-
-    pageTextSetter(draft, setDraft)(2, "Edited second page");
-
-    expect(updated).toEqual(withPageText(draft, 2, "Edited second page"));
-    expect(updated.rawOcrText).toBe("First page\n\nEdited second page");
-  });
 });
 
-describe("reparseFromPages", () => {
+describe("reparseDraft", () => {
   it("rebuilds fields from edited page text and retains page provenance", () => {
     const pages = [
       {
@@ -151,7 +135,7 @@ describe("reparseFromPages", () => {
       pages,
     });
 
-    const reparsed = reparseFromPages(draft);
+    const reparsed = reparseDraft(draft);
 
     expect(reparsed.title).toBe("Oat Cookies");
     expect(reparsed.ingredients.map((ingredient) => ingredient.text)).toContain(
@@ -166,38 +150,95 @@ describe("reparseFromPages", () => {
       null,
     ]);
   });
+});
 
-  it("reparseSetter stores the reparsed draft", () => {
-    const draft = createDraft({
-      kind: "scan",
-      text: "Oat Cookies\nIngredients\n2 cups oats",
-      pages: [
-        {
-          pageNo: 1,
-          imageFilename: null,
-          text: "Oat Cookies\nIngredients\n2 cups oats",
-        },
-      ],
-    });
-    let updated = draft;
-    const setDraft = (next: typeof draft) => {
-      updated = next;
-    };
+describe("reviewFlowReducer", () => {
+  const startingSessions: Array<[string, ReviewSession]> = [
+    ["idle", initialReviewSession],
+    ["running", { ocr: { status: "running" } }],
+    ["preview", { ocr: { status: "preview", text: "Existing preview" } }],
+    ["failed", { ocr: { status: "failed", message: "Previous error" } }],
+  ];
+  const events: Array<[ReviewFlowEvent, OcrSession]> = [
+    [{ type: "ocr-started" }, { status: "running" }],
+    [{ type: "ocr-succeeded", text: "Fresh text" }, { status: "preview", text: "Fresh text" }],
+    [{ type: "ocr-failed", message: "OCR failed" }, { status: "failed", message: "OCR failed" }],
+    [{ type: "ocr-discarded" }, { status: "idle" }],
+    [{ type: "ocr-applied" }, { status: "idle" }],
+  ];
 
-    reparseSetter(draft, setDraft)();
+  for (const [startName, session] of startingSessions) {
+    for (const [event, expectedOcr] of events) {
+      it(`${event.type} from ${startName}`, () => {
+        expect(reviewFlowReducer(session, event)).toEqual({
+          ...session,
+          ocr: expectedOcr,
+        });
+      });
+    }
+  }
+});
 
-    expect(updated).toEqual(reparseFromPages(draft));
+describe("runReviewOcr", () => {
+  it("dispatches started then succeeded with fresh text", async () => {
+    const dispatch = vi.fn();
+
+    await runReviewOcr(async () => "Recognized text", dispatch);
+
+    expect(dispatch.mock.calls).toEqual([
+      [{ type: "ocr-started" }],
+      [{ type: "ocr-succeeded", text: "Recognized text" }],
+    ]);
+  });
+
+  it("dispatches a failure message for an Error", async () => {
+    const dispatch = vi.fn();
+
+    await runReviewOcr(async () => {
+      throw new Error("Recognition failed");
+    }, dispatch);
+
+    expect(dispatch.mock.calls).toEqual([
+      [{ type: "ocr-started" }],
+      [{ type: "ocr-failed", message: "Recognition failed" }],
+    ]);
+  });
+
+  it("stringifies a non-Error failure", async () => {
+    const dispatch = vi.fn();
+
+    await runReviewOcr(async () => {
+      throw "unavailable";
+    }, dispatch);
+
+    expect(dispatch.mock.calls).toEqual([
+      [{ type: "ocr-started" }],
+      [{ type: "ocr-failed", message: "unavailable" }],
+    ]);
   });
 });
 
-describe("bindPageText", () => {
-  it("forwards the bound page number and event value", () => {
-    const calls: Array<[number, string]> = [];
+describe("applyOcrPreview", () => {
+  it("replaces the draft with a fresh scan draft and retains its capture", () => {
+    const previous = {
+      ...createDraft({ kind: "manual" }),
+      imageFilename: "45/original.png",
+      title: "Old title",
+      tags: ["keep?"],
+    };
 
-    bindPageText((pageNo, text) => calls.push([pageNo, text]), 3)({
-      target: { value: "Edited page" },
-    });
+    const applied = applyOcrPreview(previous, "Fresh recipe\n2 cups oats");
 
-    expect(calls).toEqual([[3, "Edited page"]]);
+    expect(applied).toEqual(
+      createDraft({
+        kind: "scan",
+        text: "Fresh recipe\n2 cups oats",
+        imageFilename: "45/original.png",
+      }),
+    );
+    expect(applied.sourceType).toBe("scan");
+    expect(applied.title).toBe("Fresh recipe");
+    expect(applied.imageFilename).toBe("45/original.png");
+    expect(applied.tags).toEqual([]);
   });
 });

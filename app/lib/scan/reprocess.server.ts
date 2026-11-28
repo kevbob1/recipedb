@@ -4,7 +4,7 @@ import { getDataDir, getDb, getImagesDir } from "../../db/client.server";
 import { recipePages, recipes } from "../../db/schema.server";
 import { executeSave } from "../draft-store.server";
 import { createDraft } from "../import";
-import { joinPageText } from "../review-pages";
+import { joinPageText } from "./page-text";
 import { ingest } from "./recognize-node.server";
 import { resolveStoredFilePath } from "./image-path";
 import { rasterizeSourcePdf } from "./rasterize.server";

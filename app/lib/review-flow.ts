@@ -1,16 +1,69 @@
-/**
- * Per-page review helpers (ADR-0004): the review editor's page section edits
- * each page's OCR text beside its raster, and can rebuild the structured
- * fields from the edited page texts. Pure, client-safe logic — handlers are
- * built here so the route JSX stays a render-time-only surface, and the rules
- * are testable without a browser.
- */
-import type { DraftPage, RecipeDraft } from "./draft";
+import type { RecipeDraft } from "./draft";
+import { joinPageText } from "./scan/page-text";
 import { createDraft } from "./import";
 
-/** The whole-document text the structured fields parse from. */
-export function joinPageText(pages: readonly DraftPage[]): string {
-  return pages.map((page) => page.text).join("\n\n");
+export type OcrSession =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "preview"; text: string }
+  | { status: "failed"; message: string };
+
+export interface ReviewSession {
+  ocr: OcrSession;
+}
+
+export const initialReviewSession: ReviewSession = {
+  ocr: { status: "idle" },
+};
+
+export type ReviewFlowEvent =
+  | { type: "ocr-started" }
+  | { type: "ocr-succeeded"; text: string }
+  | { type: "ocr-failed"; message: string }
+  | { type: "ocr-discarded" }
+  | { type: "ocr-applied" };
+
+export function reviewFlowReducer(
+  session: ReviewSession,
+  event: ReviewFlowEvent,
+): ReviewSession {
+  switch (event.type) {
+    case "ocr-started":
+      return { ...session, ocr: { status: "running" } };
+    case "ocr-succeeded":
+      return { ...session, ocr: { status: "preview", text: event.text } };
+    case "ocr-failed":
+      return { ...session, ocr: { status: "failed", message: event.message } };
+    case "ocr-discarded":
+    case "ocr-applied":
+      return { ...session, ocr: { status: "idle" } };
+  }
+}
+
+export async function runReviewOcr(
+  reOcr: () => Promise<string>,
+  dispatch: (event: ReviewFlowEvent) => void,
+): Promise<void> {
+  dispatch({ type: "ocr-started" });
+  try {
+    dispatch({ type: "ocr-succeeded", text: await reOcr() });
+  } catch (error) {
+    dispatch({
+      type: "ocr-failed",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+export function applyOcrPreview(
+  draft: RecipeDraft,
+  text: string,
+): RecipeDraft {
+  return createDraft({
+    kind: "scan",
+    text,
+    imageFilename: draft.imageFilename ?? null,
+  });
 }
 
 /**
@@ -18,7 +71,7 @@ export function joinPageText(pages: readonly DraftPage[]): string {
  * recipe's rawOcrText is the concatenated page text, so the raw drawer and
  * the per-page editor can never disagree.
  */
-export function withPageText(
+export function setPageText(
   draft: RecipeDraft,
   pageNo: number,
   text: string,
@@ -35,7 +88,7 @@ export function withPageText(
  * re-parse is EXPLICIT — page edits never silently rewrite the fields a
  * person may have hand-corrected already.
  */
-export function reparseFromPages(draft: RecipeDraft): RecipeDraft {
+export function reparseDraft(draft: RecipeDraft): RecipeDraft {
   const pages = draft.pages ?? [];
   const reparsed = createDraft({
     kind: "scan",
@@ -83,28 +136,4 @@ export function reviewSaveHandler(
       // The save seam owns the displayable error state.
     }
   };
-}
-
-/** Build the callback that stores an edited page's text in the draft. */
-export function pageTextSetter(
-  draft: RecipeDraft,
-  setDraft: (d: RecipeDraft) => void,
-): (pageNo: number, text: string) => void {
-  return (pageNo, text) => setDraft(withPageText(draft, pageNo, text));
-}
-
-/** Build the callback that explicitly reparses the edited page texts. */
-export function reparseSetter(
-  draft: RecipeDraft,
-  setDraft: (d: RecipeDraft) => void,
-): () => void {
-  return () => setDraft(reparseFromPages(draft));
-}
-
-/** Bind a page number to the structural event shape used by a textarea. */
-export function bindPageText(
-  onPageText: (pageNo: number, text: string) => void,
-  pageNo: number,
-): (event: { target: { value: string } }) => void {
-  return (event) => onPageText(pageNo, event.target.value);
 }

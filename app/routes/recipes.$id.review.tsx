@@ -19,7 +19,7 @@ import {
   countNeedEyes,
 } from "../lib/draft";
 import { loadDraft } from "../lib/draft-store.server";
-import { createReviewSavePayload, reviewSaveHandler } from "../lib/review-pages";
+import { createReviewSavePayload, reviewSaveHandler } from "../lib/review-flow";
 import { useSaveDraft } from "../lib/use-save-draft";
 import { requireAuth } from "../lib/auth.server";
 
