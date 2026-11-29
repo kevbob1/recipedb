@@ -12,9 +12,10 @@ measurement systems, and there is no way to ask "what can I cook with
 what I have". Competitor research classified meal planning, shopping
 lists, pantry inventory, nutrition, ratings, offline/PWA, and export
 formats as either declined for this household or superseded by the
-backup decision recorded in `docs/roadmap.md`. Two features were
-accepted; this ADR fixes their design constraints so implementation
-cannot quietly reopen them.
+backup decision recorded in
+`docs/adr/0010-k8s-nightly-backup.md`. Two features were accepted; this
+ADR fixes their design constraints so implementation cannot quietly
+reopen them.
 
 ## Decision
 
@@ -72,4 +73,5 @@ cannot quietly reopen them.
   ("ham" in "hamburger Helper" style false friends); accepted for v1.
 - Deferred, explicitly rejected this round: shopping list, meal
   planner, pantry inventory, export formats, step timers, ratings,
-  offline/PWA, nutrition, exclusion filters. See `docs/roadmap.md`.
+  offline/PWA, nutrition, exclusion filters. See
+  `docs/adr/0011-declined-features.md`.
