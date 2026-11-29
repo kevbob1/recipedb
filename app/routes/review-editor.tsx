@@ -240,13 +240,6 @@ function PageReviewEditor({
           <div style={{ fontSize: 12, color: "#6b655c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             Page {page.pageNo}
           </div>
-          {page.imageFilename ? (
-            <img
-              src={`/api/scan-images/${page.imageFilename}`}
-              alt={`Scan of page ${page.pageNo}`}
-              style={{ maxWidth: "100%", borderRadius: 10, border: "1px solid #e3ddd2", marginTop: 6, display: "block" }}
-            />
-          ) : null}
           <textarea
             value={page.text}
             onChange={(event) =>

@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/recipes.$id.review";
 import { ReviewEditor } from "./review-editor";
+import { ScanRail } from "./scan-rail";
 import {
   CATEGORIES,
   type Category,
@@ -56,6 +57,7 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
   } = useSaveDraft({ recipeId: loaderData.recipeId });
 
   const need = countNeedEyes(draft);
+  const hasPageImages = draft.pages?.some((page) => Boolean(page.imageFilename)) ?? false;
 
   // Explicit re-run against the retained capture (#28). The endpoint returns
   // fresh text only; ReviewEditor stages it until the person approves.
@@ -101,48 +103,58 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: "1.5rem 1rem 8rem", fontFamily: "system-ui, sans-serif" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <h1 style={{ margin: 0, fontSize: "1.25rem" }}>Review draft #{loaderData.recipeId}</h1>
-        <span style={{ fontSize: "0.8rem", color: "#6b655c" }}>
-          <strong>Draft</strong> · {need.total} fields · {need.need} need eyes
-        </span>
-      </header>
-      <p style={{ color: "#6b655c", fontSize: 13, marginTop: 4 }}>
-        Source: {draft.sourceType}
-        {draft.sourceUrl ? <> · <a href={draft.sourceUrl} target="_blank" rel="noreferrer">{draft.sourceUrl}</a></> : null}
-      </p>
-      {saved ? (
-        <p
-          role="status"
-          style={{
-            color: "#2f7a3e",
-            background: "#eef6ef",
-            border: "1px solid #b9d9be",
-            borderRadius: 6,
-            padding: "8px 10px",
-            fontSize: 13,
-          }}
-        >
-          Saved — your changes are now the stored recipe.
-        </p>
-      ) : null}
-      <ReviewEditor draft={draft} setDraft={setDraft} reOcr={reOcr} />
-      {error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{error}</p> : null}
-      <div style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", bottom: 0, background: "#fff", padding: "12px 0", borderTop: "1px solid #e3ddd2" }}>
-        <Link to="/add" style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}>+ Add another</Link>
-        <Link
-          to={`/recipes/${loaderData.recipeId}/cook`}
-          style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}
-        >
-          Cook this →
-        </Link>
-        <button type="button" onClick={remove} style={dangerBtn} disabled={saving}>
-          Delete recipe
-        </button>
-        <button type="button" onClick={save} style={{ ...primaryBtn, marginLeft: "auto" }} disabled={saving || !draft.title.trim()}>
-          {saving ? "Saving…" : "Save draft"}
-        </button>
+    <main style={{ maxWidth: 1120, margin: "0 auto", padding: "1.5rem 1rem 8rem", fontFamily: "system-ui, sans-serif" }}>
+      <style>{`.re-layout { display: grid; gap: 12px; }
+@media (min-width: 1120px) {
+  .re-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .re-rail { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+}`}</style>
+      <div className="re-layout">
+        <div>
+          <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <h1 style={{ margin: 0, fontSize: "1.25rem" }}>Review draft #{loaderData.recipeId}</h1>
+            <span style={{ fontSize: "0.8rem", color: "#6b655c" }}>
+              <strong>Draft</strong> · {need.total} fields · {need.need} need eyes
+            </span>
+          </header>
+          <p style={{ color: "#6b655c", fontSize: 13, marginTop: 4 }}>
+            Source: {draft.sourceType}
+            {draft.sourceUrl ? <> · <a href={draft.sourceUrl} target="_blank" rel="noreferrer">{draft.sourceUrl}</a></> : null}
+          </p>
+          {saved ? (
+            <p
+              role="status"
+              style={{
+                color: "#2f7a3e",
+                background: "#eef6ef",
+                border: "1px solid #b9d9be",
+                borderRadius: 6,
+                padding: "8px 10px",
+                fontSize: 13,
+              }}
+            >
+              Saved — your changes are now the stored recipe.
+            </p>
+          ) : null}
+          <ReviewEditor draft={draft} setDraft={setDraft} reOcr={reOcr} />
+          {error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{error}</p> : null}
+          <div style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", bottom: 0, background: "#fff", padding: "12px 0", borderTop: "1px solid #e3ddd2" }}>
+            <Link to="/add" style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}>+ Add another</Link>
+            <Link
+              to={`/recipes/${loaderData.recipeId}/cook`}
+              style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}
+            >
+              Cook this →
+            </Link>
+            <button type="button" onClick={remove} style={dangerBtn} disabled={saving}>
+              Delete recipe
+            </button>
+            <button type="button" onClick={save} style={{ ...primaryBtn, marginLeft: "auto" }} disabled={saving || !draft.title.trim()}>
+              {saving ? "Saving…" : "Save draft"}
+            </button>
+          </div>
+        </div>
+        {hasPageImages ? <ScanRail pages={draft.pages ?? []} /> : null}
       </div>
     </main>
   );
