@@ -25,15 +25,12 @@ command -v docker >/dev/null 2>&1 || die "docker not found"
 # Keep the secret file private even if it was copied with looser modes.
 chmod 600 "$ENV_FILE"
 
-mkdir -p "$BASE/data" "$BASE/backups"
+mkdir -p "$BASE/data"
 
 # The image runs as the unprivileged `node` user (uid 1000); it must own the
-# /data volume or migrations fail with EACCES on /data/images. The backups dir
-# is mounted into the container for the nightly `docker exec` backup (#13).
+# /data volume or migrations fail with EACCES on /data/images.
 mkdir -p "$BASE/data/images"
 chown -R 1000:1000 "$BASE/data"
-mkdir -p "$BASE/backups"
-chown 1000:1000 "$BASE/backups"
 
 if docker container inspect "$NAME" >/dev/null 2>&1; then
   log "removing existing container $NAME"
@@ -47,8 +44,6 @@ docker run -d \
   -p 3000:3000 \
   --env-file "$ENV_FILE" \
   -v "$BASE/data:/data" \
-  -v "$BASE/backups:/backups" \
-  -v "$BASE/backup.cjs:/app/backup.cjs:ro" \
   "$IMAGE" >/dev/null
 
 fetch_health() {

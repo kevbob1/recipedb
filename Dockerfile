@@ -29,14 +29,8 @@ ENV DATA_DIR=/data
 ENV PORT=3000
 RUN mkdir -p /data
 
-# Backup tooling (roadmap item 3). There is deliberately ONE image: the nightly
-# k8s CronJob runs exactly this tag, the same one the Deployment runs, so a
-# deploy cannot ship an app without a matching backup image (or back up with a
-# stale one). openssh-client + rsync are all deploy/backup-k8s.sh needs beyond
-# what the base image already has (bash, tar, cp, node, mkdir, du, date).
-# The cleanup keeps the apt lists out of the image (~2 MB).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client rsync poppler-utils \
+ && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/node_modules ./node_modules
@@ -44,11 +38,6 @@ COPY --from=build /app/build ./build
 COPY --from=build /app/server.js ./server.js
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/package.json ./package.json
-# The backup CronJob executes these from this same image. backup.cjs is the
-# unchanged online-backup helper (better-sqlite3 backup API); backup-k8s.sh
-# tars images + the migration journal and rsyncs them over ssh.
-COPY deploy/backup.cjs deploy/backup-k8s.sh /app/
-RUN chmod 0755 /app/backup.cjs /app/backup-k8s.sh
 # better-sqlite3 is a native module; the build stage's node_modules already
 # has the compiled binding for the same Node version + arch.
 EXPOSE 3000

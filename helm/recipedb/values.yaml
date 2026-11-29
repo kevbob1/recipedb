@@ -135,60 +135,6 @@ secrets:
   SESSION_SECRET: ""
 
 # -----------------------------------------------------------------------------
-# Nightly backup CronJob (roadmap item 3)
-#
-# Ships recipes.db (consistent online copy via backup.cjs), images/ and
-# migrations-applied.json to BACKUP_HOST:BACKUP_PATH and prunes remote artifacts
-# past retentionDays. The /data PVC is mounted READ-ONLY; local-path storage is
-# node-local so the job schedules next to the app and does not need a
-# scale-down -- the SQLite online backup API is consistent under live WAL
-# writes.
-#
-# OFF by default: the CronJob needs an ssh key + known_hosts; set them via
-# backup.sshKey / backup.knownHosts from the out-of-repo secrets values file
-# (README "Backups (k8s)"). Flip enabled to true only after the key is
-# authorized on the backup host.
-#
-# ONE IMAGE: the job runs exactly the Deployment image (image.repository/tag
-# above). The Dockerfile runtime stage carries openssh-client + rsync +
-# backup-k8s.sh, so there is no separate backup tag to build or push.
-# -----------------------------------------------------------------------------
-backup:
-  enabled: false
-  # UTC on the cluster's scheduler: 06:17 daily, after any late-night writes.
-  schedule: "17 6 * * *"
-  retentionDays: 14
-  host: "prox6"
-  sshUser: "root"
-  path: "/srv/recipedb/backups"
-  # Rendered by templates/backup-secret.yaml into
-  # <fullname>-backup-ssh (Opaque, stringData id_ed25519 + known_hosts) and
-  # mounted only by the backup pod at /secrets. Both are required when
-  # enabled=true (the render fails otherwise). Supply them from the 0600
-  # secrets values file, never from this file -- use the |- block scalar for
-  # the multi-line PEM:
-  #
-  #   backup:
-  #     sshKey: |
-  #       -----BEGIN OPENSSH PRIVATE KEY-----
-  #       ...
-  sshKey: ""
-  # Consolidated `ssh-keyscan -t ed25519 <host>` output (one or more lines).
-  # Pinned deliberately: the job runs StrictHostKeyChecking=yes, no TOFU.
-  knownHosts: ""
-  backoffLimit: 2
-  activeDeadlineSeconds: 3600
-  startingDeadlineSeconds: 3600
-  ttlSecondsAfterFinished: 86400
-  resources:
-    requests:
-      cpu: 50m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-
-# -----------------------------------------------------------------------------
 # Container resources
 # -----------------------------------------------------------------------------
 resources:
