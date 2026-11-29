@@ -73,6 +73,15 @@ For changes with new logic, the patch gate is part of `make check`, so the
 `VERIFY_OK` sentinel covers it too. Express acceptance as criteria +
 deliverables where a harness is not involved.
 
+## Styling
+
+- Styles are inline style objects by default.
+- CSS is exceptional: use a route-local `<style>` block, never a global
+  stylesheet. `app/root.tsx` `links: () => []` stays empty.
+- Inline styles outrank class selectors, so layout-container properties that
+  a media query changes must move into the class.
+- ADR-0009 is the existing example and records its rationale.
+
 ## Deployment
 
 Production is the k8s release (`helm/recipedb`, release `recipedb`). Local

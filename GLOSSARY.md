@@ -66,6 +66,10 @@ _Avoid_: Review workflow
 An import path where the Provenance is a retained photograph of a recipe (cookbook page, card) rather than a URL. The Scan module owns the whole path — capture storage, image preprocessing, text recognition — behind one interface; camera-decode and server-decode are adapters behind its seam, not separate modules.
 _Avoid_: OCR pipeline, scanner service
 
+**Scan rail**:
+The sticky right-hand column of scanned page images shown beside the review editor on wide screens; distinct from **Scanned pages**, the panel of per-page OCR text.
+_Avoid_: image sidebar, preview pane
+
 **Training sample**:
 A per-Page pair of raw OCR text and corrected text, captured to improve OCR models. A person confirms the correction for the pair to be accepted.
 _Avoid_: Dataset row, ground truth, training data
