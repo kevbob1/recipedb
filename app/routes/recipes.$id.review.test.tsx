@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { initialAddFlowState } from "../lib/add-flow";
 import ReviewRoute from "./recipes.$id.review";
 
-vi.mock("../lib/draft-store.server", () => ({ loadDraft: vi.fn() }));
+vi.mock("../lib/recipe-read.server", () => ({ loadRecipeForRoute: vi.fn() }));
 vi.mock("../lib/auth.server", () => ({ requireAuth: vi.fn() }));
 vi.mock("../lib/use-save-draft", () => ({
   useSaveDraft: () => ({

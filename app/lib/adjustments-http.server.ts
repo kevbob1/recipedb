@@ -2,15 +2,10 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/client.server";
 import {
   ocrTrainingSamples,
-  recipePages,
   recipes,
   saveEvents,
-  ingredientLines,
-  steps,
-  tags,
   type SourceType,
 } from "../db/schema.server";
-import { composeDraft } from "./draft-store.server";
 import { deriveRecipeAdjustments } from "./adjustments";
 import { apiFailure } from "./api-error.server";
 import { isAccepted } from "./scan/training-samples.server";
@@ -59,57 +54,6 @@ export function listRecipeSummaries(url: URL): Response {
   if (window.limit !== undefined) query = query.limit(window.limit);
   if (window.offset !== undefined) query = query.offset(window.offset);
   return Response.json(query.all());
-}
-
-export function getRecipeDraft(rawId: string | undefined): Response {
-  const id = rawId === undefined ? Number.NaN : Number(rawId);
-  if (!Number.isSafeInteger(id) || id < 1) {
-    return apiFailure(404, "not-found");
-  }
-  const db = getDb();
-  const recipe = db.select().from(recipes).where(eq(recipes.id, id)).get();
-  if (!recipe) return apiFailure(404, "not-found");
-
-  const persisted = {
-    fields: {
-      title: recipe.title,
-      category: recipe.category,
-      yield: recipe.yield,
-      favorite: recipe.favorite,
-      sourceType: recipe.sourceType,
-      sourceUrl: recipe.sourceUrl,
-      rawOcrText: recipe.rawOcrText,
-      imageFilename: recipe.imageFilename,
-    },
-    ingredients: db
-      .select()
-      .from(ingredientLines)
-      .where(eq(ingredientLines.recipeId, id))
-      .all()
-      .map(({ id: _rowId, recipeId: _recipeId, ...row }) => row),
-    steps: db
-      .select()
-      .from(steps)
-      .where(eq(steps.recipeId, id))
-      .all()
-      .map(({ id: _rowId, recipeId: _recipeId, ...row }) => row),
-    tags: db
-      .select({ label: tags.label })
-      .from(tags)
-      .where(eq(tags.recipeId, id))
-      .all()
-      .map((row) => row.label),
-    pages: db
-      .select()
-      .from(recipePages)
-      .where(eq(recipePages.recipeId, id))
-      .all()
-      .map(({ id: _rowId, recipeId: _recipeId, ...row }) => ({
-        ...row,
-        rawOcrText: row.rawOcrText,
-      })),
-  };
-  return Response.json(composeDraft(persisted, recipe.rawOcrText ?? undefined));
 }
 
 export function getRecipeHistory(rawId: string | undefined): Response {

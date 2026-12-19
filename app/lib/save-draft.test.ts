@@ -405,7 +405,7 @@ describe("save → load → save round-trip", () => {
       "ok",
       "warn",
     ]);
-    // raw is transient: it never reaches storage, so a reload has none.
-    expect(loaded.raw).toBeUndefined();
+    // raw is derived from rawOcrText on read, never the transient payload value.
+    expect(loaded.raw).toBe("1 cup flour");
   });
 });

@@ -51,15 +51,10 @@ import {
   recipes,
   steps,
   tags,
-  type NewIngredientLine,
   type NewRecipe,
   type NewRecipePage,
 } from "../db/schema.server";
-import {
-  type DraftIngredient,
-  type RecipeDraft,
-  deriveDraftFields,
-} from "./draft";
+import type { RecipeDraft } from "./draft";
 import {
   SaveError,
   validateSaveCommand,
@@ -67,6 +62,7 @@ import {
   type SaveCommand,
   type SavePageFile,
 } from "./save-command";
+import { composeDraft } from "./recipe-read.server";
 import { appendSaveEvent } from "./save-events.server";
 import {
   ScanImageError,
@@ -89,77 +85,11 @@ export type {
   SaveCommand,
   ValidatedSaveCommand,
 } from "./save-command";
+export { composeDraft, loadDraft } from "./recipe-read.server";
 
 export interface SaveDraftResult {
   recipeId: number;
   isDraft: true;
-}
-
-/** Rebuild one editable ingredient line from its stored parts. */
-function draftIngredientFromRow(
-  row: Omit<NewIngredientLine, "recipeId">,
-): DraftIngredient {
-  const base: DraftIngredient = {
-    text: [row.qty, row.unit, row.item, row.note]
-      .filter(Boolean)
-      .join(" ")
-      .trim(),
-    qty: row.qty,
-    unit: row.unit ?? null,
-    item: row.item,
-    note: row.note ?? null,
-    confidence: "ok",
-  };
-  return base;
-}
-
-/**
- * Persisted-row adapter: map stored rows to neutral draft fields, then delegate
- * confidence and page derivation to app/lib/draft.ts.
- */
-export function composeDraft(
-  persisted: PersistedDraft,
-  raw?: string,
-): RecipeDraft {
-  const derived = deriveDraftFields({
-    title: persisted.fields.title,
-    category: persisted.fields.category,
-    yield: persisted.fields.yield,
-    ingredients: [...persisted.ingredients]
-      .sort((a, b) => a.position - b.position)
-      .map(draftIngredientFromRow),
-    pages:
-      persisted.pages && persisted.pages.length > 0
-        ? [...persisted.pages]
-            .sort((a, b) => a.pageNo - b.pageNo)
-            .map((row) => ({
-              pageNo: row.pageNo,
-              imageFilename: row.imageFilename ?? null,
-              text: row.rawOcrText ?? "",
-            }))
-        : undefined,
-  });
-  const draft: RecipeDraft = {
-    title: persisted.fields.title,
-    titleConfidence: derived.titleConfidence,
-    category: persisted.fields.category,
-    categoryConfidence: derived.categoryConfidence,
-    yield: persisted.fields.yield,
-    yieldConfidence: derived.yieldConfidence,
-    tags: [...persisted.tags],
-    sourceType: persisted.fields.sourceType,
-    sourceUrl: persisted.fields.sourceUrl,
-    rawOcrText: persisted.fields.rawOcrText,
-    imageFilename: persisted.fields.imageFilename,
-    favorite: persisted.fields.favorite,
-    ingredients: derived.ingredients,
-    steps: [...persisted.steps]
-      .sort((a, b) => a.position - b.position)
-      .map((row) => ({ position: row.position, text: row.text })),
-  };
-  if (derived.pages) draft.pages = derived.pages;
-  if (raw !== undefined) draft.raw = raw;
-  return draft;
 }
 
 /** Insert the child rows for a recipe. Caller supplies the transaction. */
@@ -462,60 +392,4 @@ export function deleteRecipe(id: number): boolean {
   if (!deleted) return false;
   deleteRecipeImage(id);
   return true;
-}
-
-/**
- * Re-read a draft from the DB by id. Used by the review screen to load an
- * existing draft for further editing before publish.
- *
- * Confidence is not read from storage (it is not there): composeDraft derives
- * it from the persisted text, so a reload always agrees with the importer's
- * rules.
- */
-export function loadDraft(id: number): RecipeDraft | null {  const db = getDb();
-  const recipe = db.select().from(recipes).where(eq(recipes.id, id)).get();
-  if (!recipe) return null;
-  const ings = db
-    .select()
-    .from(ingredientLines)
-    .where(eq(ingredientLines.recipeId, id))
-    .all();
-  const sts = db.select().from(steps).where(eq(steps.recipeId, id)).all();
-  const tgs = db.select().from(tags).where(eq(tags.recipeId, id)).all();
-  const pgs = db
-    .select()
-    .from(recipePages)
-    .where(eq(recipePages.recipeId, id))
-    .all();
-
-  return composeDraft({
-    fields: {
-      title: recipe.title,
-      category: recipe.category,
-      yield: recipe.yield,
-      favorite: recipe.favorite,
-      sourceType: recipe.sourceType,
-      sourceUrl: recipe.sourceUrl,
-      rawOcrText: recipe.rawOcrText,
-      imageFilename: recipe.imageFilename,
-    },
-    ingredients: ings.map((row) => ({
-      qty: row.qty,
-      unit: row.unit,
-      item: row.item,
-      note: row.note,
-      position: row.position,
-      qtyAmount: row.qtyAmount,
-      qtyAmount2: row.qtyAmount2,
-      qtyUnitNormalized: row.qtyUnitNormalized,
-      qtyParseStatus: row.qtyParseStatus,
-    })),
-    steps: sts.map((row) => ({ position: row.position, text: row.text })),
-    tags: tgs.map((row) => row.label),
-    pages: pgs.map((row) => ({
-      pageNo: row.pageNo,
-      imageFilename: row.imageFilename,
-      rawOcrText: row.rawOcrText,
-    })),
-  });
 }

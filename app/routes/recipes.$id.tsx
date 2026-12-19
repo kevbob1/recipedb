@@ -6,7 +6,7 @@
  * in order. This is where the home list points; from here the person chooses
  * to edit (the review screen) or to cook (the cook screen).
  *
- * Read-only by construction: the loader is requireAuth + loadReadRecipe and
+ * Read-only by construction: the loader is requireAuth + loadRecipeForRoute and
  * there is no action, so a stale tab cannot mutate anything. There is no
  * check-off state and no wake lock here — this page is a document, not a
  * session (those belong to /cook).
@@ -14,7 +14,7 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/recipes.$id";
 import { ScaledIngredientList } from "./review-editor";
-import { loadReadRecipe } from "../lib/read.server";
+import { loadRecipeForRoute } from "../lib/recipe-read.server";
 import { requireAuth } from "../lib/auth.server";
 
 export function meta({ data }: Route.MetaArgs) {
@@ -24,7 +24,7 @@ export function meta({ data }: Route.MetaArgs) {
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   requireAuth(request);
-  const result = loadReadRecipe(params.id);
+  const result = loadRecipeForRoute(params.id);
   if (!result.ok) {
     throw new Response(result.message, { status: result.status });
   }
@@ -33,7 +33,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
 export default function ReadRoute({ loaderData }: Route.ComponentProps) {
   const { draft, recipeId } = loaderData;
-  // loadDraft already returns steps in position order; sorting here keeps the
+  // The loader already returns steps in position order; sorting here keeps the
   // page honest on its own and is a no-op when the load was ordered.
   const steps = [...draft.steps].sort((a, b) => a.position - b.position);
 

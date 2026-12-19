@@ -5,9 +5,10 @@ import { SaveError } from "./save-command";
 import { apiErrorResponse, apiFailure } from "./api-error.server";
 import { ScanImageError } from "./scan/storage.server";
 import { handleReOcrRequest } from "./scan/http.server";
-import { getRecipeDraft, getRecipeHistory } from "./adjustments-http.server";
+import { getRecipeHistory } from "./adjustments-http.server";
 import { importUrl } from "./import.server";
 import { action as importUrlAction, loader as importUrlLoader } from "../routes/api.import-url";
+import { loader as recipeLoader } from "../routes/api.recipes.$id";
 import { action as saveDraftAction, loader as saveDraftLoader } from "../routes/api.save-draft";
 import { loader as reOcrLoader } from "../routes/api.re-ocr";
 
@@ -254,7 +255,12 @@ describe("centralized API error adapters", () => {
     expect(await wrongMethod.json()).toEqual({ error: "method-not-allowed" });
     expect(invalidJson.status).toBe(400);
     expect(await invalidJson.json()).toEqual({ error: "bad-json" });
-    expect(getRecipeDraft(undefined).status).toBe(404);
+    const missingRecipe = recipeLoader({
+      request: new Request("http://recipe.test/api/recipes/abc"),
+      params: { id: "abc" },
+    } as Parameters<typeof recipeLoader>[0]);
+    expect(missingRecipe.status).toBe(404);
+    expect(await missingRecipe.json()).toEqual({ error: "not-found" });
     expect(getRecipeHistory(undefined).status).toBe(404);
   });
 });

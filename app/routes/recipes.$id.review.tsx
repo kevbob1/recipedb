@@ -19,7 +19,7 @@ import {
   type RecipeDraft,
   countNeedEyes,
 } from "../lib/draft";
-import { loadDraft } from "../lib/draft-store.server";
+import { loadRecipeForRoute } from "../lib/recipe-read.server";
 import { createReviewSavePayload, reviewSaveHandler } from "../lib/review-flow";
 import { useSaveDraft } from "../lib/use-save-draft";
 import { requireAuth } from "../lib/auth.server";
@@ -31,15 +31,11 @@ export function meta({ data }: Route.MetaArgs) {
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   requireAuth(request);
-  const id = Number(params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Response("Not a recipe id", { status: 400 });
+  const result = loadRecipeForRoute(params.id);
+  if (!result.ok) {
+    throw new Response(result.message, { status: result.status });
   }
-  const draft = loadDraft(id);
-  if (!draft) {
-    throw new Response("Not found", { status: 404 });
-  }
-  return { draft, recipeId: id };
+  return { draft: result.draft, recipeId: result.recipeId };
 }
 
 export default function ReviewRoute({ loaderData }: Route.ComponentProps) {

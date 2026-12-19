@@ -1,7 +1,7 @@
 /**
  * /recipes/:id/cook — the cook screen (issue #18, decision made on #17).
  *
- * Read-only by construction: the loader calls requireAuth + loadCookRecipe
+ * Read-only by construction: the loader calls requireAuth + loadRecipeForRoute
  * and there is no action, so nothing here can write to the database.
  *
  * Cook progress (checked ingredients + current step) survives for 24 hours on
@@ -25,7 +25,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { Route } from "./+types/recipes.$id.cook";
-import { loadCookRecipe } from "../lib/cook.server";
+import { loadRecipeForRoute } from "../lib/recipe-read.server";
 import {
   cookStorageKey,
   cookTabKey,
@@ -93,7 +93,7 @@ export function meta({ data }: Route.MetaArgs) {
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   requireAuth(request);
-  const result = loadCookRecipe(params.id);
+  const result = loadRecipeForRoute(params.id);
   if (!result.ok) {
     throw new Response(result.message, { status: result.status });
   }

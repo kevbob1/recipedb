@@ -1,28 +1,19 @@
 /**
- * Read-view regression tests (issue #25).
+ * Stored-recipe read seam tests.
  *
- * /recipes/:id is the page the home list now links to, so its behaviour is
- * `requireAuth` (covered by auth.test.ts) plus `loadReadRecipe`. These
- * exercise that helper against a real better-sqlite3 database:
- *   - a missing or malformed id is a 400 and never reaches the database
- *   - an unknown id — never saved, or deleted after saving — is a 404
- *   - a stored recipe loads whole: title, category, tags, favorite, yield,
- *     ordered ingredients, ordered steps, source url
- *   - loading twice is identical (the read view is read-only)
- *
- * It also guards the two pieces of wiring the ticket asked for, since neither
- * is reachable from a loader test: the route table registers `recipes/:id`,
- * and the home list links to the read view rather than straight to review.
+ * Covers loadRecipeForRoute (bad ids are 400 and never reach the database;
+ * unknown/deleted ids are 404; a stored recipe loads whole and ordered),
+ * loadDraft's raw derivation, and the shared route wiring for read/cook/review.
  */
-import { beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client.server";
 import { recipes } from "../db/schema.server";
 import { blankDraft, type RecipeDraft } from "./draft";
 import { deleteRecipe, executeSave } from "./draft-store.server";
-import { loadReadRecipe, type ReadLoad } from "./read.server";
+import { loadDraft, loadRecipeForRoute, type RecipeLoad } from "./recipe-read.server";
 import { withDb } from "./testing/with-db";
 
 let seededId: number;
@@ -32,7 +23,7 @@ beforeEach(() => {
   seededId = executeSave({ kind: "new", draft: readDraft() }).recipeId;
 });
 
-/** A fully-populated recipe — every field the read view renders. */
+/** A fully-populated recipe — every field the UI and read route expose. */
 function readDraft(): RecipeDraft {
   return {
     ...blankDraft(),
@@ -59,16 +50,16 @@ function readDraft(): RecipeDraft {
   };
 }
 
-function expectFailure(result: ReadLoad, status: 400 | 404, message: string) {
+function expectFailure(result: RecipeLoad, status: 400 | 404, message: string) {
   expect(result.ok).toBe(false);
-  if (result.ok) throw new Error("expected loadReadRecipe to fail");
+  if (result.ok) throw new Error("expected loadRecipeForRoute to fail");
   expect(result.status).toBe(status);
   expect(result.message).toBe(message);
 }
 
-function expectLoaded(result: ReadLoad) {
+function expectLoaded(result: RecipeLoad) {
   expect(result.ok).toBe(true);
-  if (!result.ok) throw new Error("expected loadReadRecipe to succeed");
+  if (!result.ok) throw new Error("expected loadRecipeForRoute to succeed");
   return result;
 }
 
@@ -77,20 +68,20 @@ function repoFile(relative: string): string {
   return fileURLToPath(new URL(`../../${relative}`, import.meta.url));
 }
 
-describe("loadReadRecipe — bad ids", () => {
+describe("loadRecipeForRoute — bad ids", () => {
   it.each(["abc", "0", "-3", "1.5", "", "   ", "3px"])("400s on %j", (raw) => {
-    expectFailure(loadReadRecipe(raw), 400, "Not a recipe id");
+    expectFailure(loadRecipeForRoute(raw), 400, "Not a recipe id");
   });
 
   it("400s when the id is absent entirely", () => {
-    expectFailure(loadReadRecipe(undefined), 400, "Not a recipe id");
-    expectFailure(loadReadRecipe(null), 400, "Not a recipe id");
+    expectFailure(loadRecipeForRoute(undefined), 400, "Not a recipe id");
+    expectFailure(loadRecipeForRoute(null), 400, "Not a recipe id");
   });
 });
 
-describe("loadReadRecipe — unknown id", () => {
+describe("loadRecipeForRoute — unknown id", () => {
   it("404s when no recipe has that id", () => {
-    expectFailure(loadReadRecipe("9999"), 404, "Not found");
+    expectFailure(loadRecipeForRoute("9999"), 404, "Not found");
   });
 
   it("404s for an id that was deleted after saving", () => {
@@ -98,31 +89,32 @@ describe("loadReadRecipe — unknown id", () => {
       kind: "new",
       draft: { ...readDraft(), title: "Doomed Recipe" },
     }).recipeId;
-    expectLoaded(loadReadRecipe(String(doomed)));
+    expectLoaded(loadRecipeForRoute(String(doomed)));
     expect(deleteRecipe(doomed)).toBe(true);
-    expectFailure(loadReadRecipe(String(doomed)), 404, "Not found");
+    expectFailure(loadRecipeForRoute(String(doomed)), 404, "Not found");
   });
 });
 
-describe("loadReadRecipe — stored recipe", () => {
+describe("loadRecipeForRoute — stored recipe", () => {
   it("loads the title, category, yield, favorite flag, and source url", () => {
-    const result = expectLoaded(loadReadRecipe(String(seededId)));
+    const result = expectLoaded(loadRecipeForRoute(String(seededId)));
     expect(result.recipeId).toBe(seededId);
     expect(result.draft.title).toBe("Lemon Butter Cod");
     expect(result.draft.category).toBe("other");
     expect(result.draft.yield).toBe("2 servings");
     expect(result.draft.favorite).toBe(true);
     expect(result.draft.sourceUrl).toBe("https://example.test/lemon-butter-cod");
+    expect(result.draft.raw).toBeUndefined();
   });
 
   it("loads the tags", () => {
-    const result = expectLoaded(loadReadRecipe(String(seededId)));
+    const result = expectLoaded(loadRecipeForRoute(String(seededId)));
     // normalizeTag lowercases on write (see normalize.ts).
     expect([...result.draft.tags].sort()).toEqual(["seafood", "weeknight"]);
   });
 
   it("loads the steps in position order", () => {
-    const result = expectLoaded(loadReadRecipe(String(seededId)));
+    const result = expectLoaded(loadRecipeForRoute(String(seededId)));
     expect(result.draft.steps.map((s) => s.text)).toEqual([
       "Melt the butter in a skillet.",
       "Cook the cod 3 minutes per side.",
@@ -131,7 +123,7 @@ describe("loadReadRecipe — stored recipe", () => {
   });
 
   it("loads the ingredient lines in position order", () => {
-    const result = expectLoaded(loadReadRecipe(String(seededId)));
+    const result = expectLoaded(loadRecipeForRoute(String(seededId)));
     expect(result.draft.ingredients.map((i) => i.item)).toEqual([
       "cod fillets",
       "butter",
@@ -140,14 +132,40 @@ describe("loadReadRecipe — stored recipe", () => {
     expect(result.draft.ingredients[1]?.note).toBe("unsalted");
   });
 
+  it("derives raw from rawOcrText and loads pages sorted", () => {
+    const scanDraft: RecipeDraft = {
+      ...blankDraft(),
+      title: "Scanned Pancakes",
+      sourceType: "scan",
+      rawOcrText: "raw ocr text",
+      pages: [
+        { pageNo: 2, imageFilename: null, text: "second page" },
+        { pageNo: 1, imageFilename: "12/page-1.png", text: "first page" },
+      ],
+    };
+    const recipeId = executeSave({ kind: "new", draft: scanDraft }).recipeId;
+    const result = expectLoaded(loadRecipeForRoute(String(recipeId)));
+    expect(result.draft.rawOcrText).toBe("raw ocr text");
+    expect(result.draft.raw).toBe("raw ocr text");
+    expect(result.draft.pages).toEqual([
+      { pageNo: 1, imageFilename: "12/page-1.png", text: "first page" },
+      { pageNo: 2, imageFilename: null, text: "second page" },
+    ]);
+    expect(loadDraft(recipeId)?.raw).toBe("raw ocr text");
+  });
+
+  it("loads nothing through the low-level loadDraft for an unknown id", () => {
+    expect(loadDraft(9999)).toBeNull();
+  });
+
   it("is read-only: loading twice changes neither the result nor the row", () => {
     const before = getDb()
       .select()
       .from(recipes)
       .where(eq(recipes.id, seededId))
       .get();
-    const first = expectLoaded(loadReadRecipe(String(seededId)));
-    const second = expectLoaded(loadReadRecipe(String(seededId)));
+    const first = expectLoaded(loadRecipeForRoute(String(seededId)));
+    const second = expectLoaded(loadRecipeForRoute(String(seededId)));
     const after = getDb()
       .select()
       .from(recipes)
@@ -159,7 +177,7 @@ describe("loadReadRecipe — stored recipe", () => {
   });
 });
 
-describe("read-view wiring (issue #25)", () => {
+describe("shared loader wiring", () => {
   it("registers the read view in the route table", () => {
     const src = fs.readFileSync(repoFile("app/routes.ts"), "utf8");
     expect(src).toMatch(
@@ -176,9 +194,21 @@ describe("read-view wiring (issue #25)", () => {
     expect(body).not.toContain("/review");
   });
 
+  it("routes read, cook, and review through the one stored-recipe loader", () => {
+    for (const route of [
+      "app/routes/recipes.$id.tsx",
+      "app/routes/recipes.$id.cook.tsx",
+      "app/routes/recipes.$id.review.tsx",
+    ]) {
+      const src = fs.readFileSync(repoFile(route), "utf8");
+      expect(src).toContain("loadRecipeForRoute");
+      expect(src).not.toMatch(/\bloadDraft\s*\(/);
+    }
+  });
+
   it("keeps the read route read-only: it loads a recipe but exports no action", () => {
     const src = fs.readFileSync(repoFile("app/routes/recipes.$id.tsx"), "utf8");
-    expect(src).toContain("loadReadRecipe");
+    expect(src).toContain("loadRecipeForRoute");
     expect(src).not.toMatch(/export\s+async\s+function\s+action/);
   });
 });

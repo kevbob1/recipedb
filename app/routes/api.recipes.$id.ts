@@ -1,11 +1,15 @@
 import type { Route } from "./+types/api.recipes.$id";
 import { apiFailure } from "../lib/api-error.server";
 import { requireAuth } from "../lib/auth.server";
-import { getRecipeDraft } from "../lib/adjustments-http.server";
+import { loadRecipeForRoute } from "../lib/recipe-read.server";
 
 export function loader({ request, params }: Route.LoaderArgs) {
   requireAuth(request, { isApi: true });
-  return getRecipeDraft(params.id);
+  const result = loadRecipeForRoute(params.id);
+  if (!result.ok) {
+    return apiFailure(404, "not-found");
+  }
+  return Response.json(result.draft);
 }
 
 export function action({ request }: Route.ActionArgs) {
