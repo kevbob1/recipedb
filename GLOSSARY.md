@@ -84,6 +84,10 @@ _Avoid_: Edit, change
 One ingredient as the four parts: quantity (a string preserving fractions and ranges like "2-3 cloves", "a bunch"), unit (optional, free-text), item, and note. A quantity may also carry a derived numeric reading — a low and optional high amount, a normalized unit, and a parse status saying whether a number was read — which is used only to scale a displayed recipe; the written quantity remains the source of truth and is never rewritten.
 _Avoid_: Ingredient entry, component
 
+**Line order**:
+The sequence of Ingredient lines or Steps within a Recipe. Reordering changes only sequence, never content; a pure reorder is not an Adjustment.
+_Avoid_: Position (for the sequence as a whole)
+
 **Step**:
 One numbered instruction — a position plus text.
 _Avoid_: Direction, action

@@ -51,3 +51,28 @@ describe("ReviewEditor scanned pages", () => {
     expect(markup).not.toContain("Page 1");
   });
 });
+
+describe("ReviewEditor reorder handles", () => {
+  it("renders a named drag handle for each ingredient line and step", () => {
+    const draft = createDraft({ kind: "manual" });
+    draft.ingredients = [
+      { text: "1 cup flour", qty: "1", unit: "cup", item: "flour", note: null, confidence: "ok" },
+      { text: "2 eggs", qty: "2", unit: null, item: "eggs", note: null, confidence: "ok" },
+    ];
+    draft.steps = [
+      { position: 1, text: "Mix ingredients" },
+      { position: 2, text: "Bake" },
+    ];
+
+    const markup = renderToStaticMarkup(
+      createElement(ReviewEditor, { draft, setDraft: () => undefined }),
+    );
+
+    expect(markup).toContain('aria-label="Reorder ingredient line 1"');
+    expect(markup).toContain('aria-label="Reorder ingredient line 2"');
+    expect(markup).toContain('aria-label="Reorder step 1"');
+    expect(markup).toContain('aria-label="Reorder step 2"');
+    expect(markup).toContain("1.</span>");
+    expect(markup).toContain("2.</span>");
+  });
+});

@@ -198,6 +198,27 @@ describe("diffDrafts", () => {
     ]);
   });
 
+  it("does not record a pure ingredient reorder as an adjustment", () => {
+    expect(
+      diffDrafts(
+        draft({
+          ingredients: [
+            ingredient("1 cup flour"),
+            ingredient("2 eggs"),
+            ingredient("pinch salt"),
+          ],
+        }),
+        draft({
+          ingredients: [
+            ingredient("pinch salt"),
+            ingredient("1 cup flour"),
+            ingredient("2 eggs"),
+          ],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("reports step modifications, additions, removals, and moved-position similarity", () => {
     const first = { position: 1, text: "Mix dry ingredients" };
     const changed = { position: 1, text: "Mix all dry ingredients" };
@@ -241,6 +262,92 @@ describe("diffDrafts", () => {
       ),
     ).toMatchObject([
       { kind: "step", action: "modify", beforeIndex: 0, afterIndex: 0 },
+    ]);
+  });
+
+  it("does not record a pure step reorder as an adjustment", () => {
+    const first = { position: 1, text: "Mix dry ingredients" };
+    const second = { position: 2, text: "Bake until golden" };
+    const third = { position: 3, text: "Cool completely" };
+
+    expect(
+      diffDrafts(
+        draft({ steps: [first, second, third] }),
+        draft({
+          steps: [
+            { position: 1, text: third.text },
+            { position: 2, text: first.text },
+            { position: 3, text: second.text },
+          ],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("still reports a real step edit after reordering", () => {
+    expect(
+      diffDrafts(
+        draft({
+          steps: [
+            { position: 1, text: "Mix dry ingredients" },
+            { position: 2, text: "Bake until golden" },
+          ],
+        }),
+        draft({
+          steps: [
+            { position: 1, text: "Bake until golden" },
+            { position: 2, text: "Mix the dry ingredients" },
+          ],
+        }),
+      ),
+    ).toMatchObject([
+      { kind: "step", action: "modify", beforeIndex: 0, afterIndex: 1 },
+    ]);
+  });
+
+  it("reports a punctuation or case-only step edit as a modification", () => {
+    expect(
+      diffDrafts(
+        draft({ steps: [{ position: 1, text: "mix dry ingredients." }] }),
+        draft({ steps: [{ position: 1, text: "Mix dry ingredients!" }] }),
+      ),
+    ).toEqual([
+      {
+        kind: "step",
+        action: "modify",
+        before: { position: 1, text: "mix dry ingredients." },
+        after: { position: 1, text: "Mix dry ingredients!" },
+        beforeIndex: 0,
+        afterIndex: 0,
+      },
+    ]);
+  });
+
+  it("still reports a case-only step edit made while reordering", () => {
+    expect(
+      diffDrafts(
+        draft({
+          steps: [
+            { position: 1, text: "whisk the eggs" },
+            { position: 2, text: "Bake until golden" },
+          ],
+        }),
+        draft({
+          steps: [
+            { position: 1, text: "Bake until golden" },
+            { position: 2, text: "Whisk the eggs." },
+          ],
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: "step",
+        action: "modify",
+        before: { position: 1, text: "whisk the eggs" },
+        after: { position: 2, text: "Whisk the eggs." },
+        beforeIndex: 0,
+        afterIndex: 1,
+      },
     ]);
   });
 

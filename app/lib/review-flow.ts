@@ -137,3 +137,163 @@ export function reviewSaveHandler(
     }
   };
 }
+
+/** Move one ingredient line within the staged draft. */
+export function moveIngredientLine(
+  draft: RecipeDraft,
+  fromIndex: number,
+  toIndex: number,
+): RecipeDraft {
+  const ingredients = moveItem(draft.ingredients, fromIndex, toIndex);
+  return ingredients === draft.ingredients ? draft : { ...draft, ingredients };
+}
+
+/** Move one step within the staged draft and keep positions in visual order. */
+export function moveStep(
+  draft: RecipeDraft,
+  fromIndex: number,
+  toIndex: number,
+): RecipeDraft {
+  const steps = moveItem(draft.steps, fromIndex, toIndex);
+  return steps === draft.steps
+    ? draft
+    : {
+        ...draft,
+        steps: steps.map((step, index) => ({ ...step, position: index + 1 })),
+      };
+}
+
+/** Bind an ingredient-list reorder callback to the current draft. */
+export function moveIngredientLineHandler(
+  draft: RecipeDraft,
+  setDraft: (draft: RecipeDraft) => void,
+): (fromIndex: number, toIndex: number) => void {
+  return (fromIndex, toIndex) =>
+    setDraft(moveIngredientLine(draft, fromIndex, toIndex));
+}
+
+/** Bind a step-list reorder callback to the current draft. */
+export function moveStepHandler(
+  draft: RecipeDraft,
+  setDraft: (draft: RecipeDraft) => void,
+): (fromIndex: number, toIndex: number) => void {
+  return (fromIndex, toIndex) => setDraft(moveStep(draft, fromIndex, toIndex));
+}
+
+function moveItem<T>(
+  items: readonly T[],
+  fromIndex: number,
+  toIndex: number,
+): T[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= items.length ||
+    toIndex >= items.length
+  ) {
+    // Nothing moves: hand back the same list so the caller keeps the draft
+    // reference (and the row state that goes with it).
+    return items as T[];
+  }
+  const moved = [...items];
+  const [item] = moved.splice(fromIndex, 1);
+  moved.splice(toIndex, 0, item!);
+  return moved;
+}
+
+// ---------------------------------------------------------------------------
+// Shared drag-reorder surface (review editor). Everything that decides
+// strings or indexes is pure and lives here so it is unit-tested; the editor
+// only renders rows and hands dnd-kit events to these helpers.
+// ---------------------------------------------------------------------------
+
+/** Which kind of row a sortable list shows. */
+export type ReorderItemName = "Ingredient line" | "Step";
+
+/**
+ * The slice of a dnd-kit drag event the reorder wiring reads: the dragged
+ * row's id and, once it hovers or drops, the row it is over. Structural so
+ * this module stays free of dnd-kit imports and stays unit-testable with
+ * plain objects.
+ */
+export interface ReorderDragEvent {
+  active: { id: string | number };
+  over?: { id: string | number } | null;
+}
+
+function reorderLabel(itemName: ReorderItemName, index: number): string {
+  return index < 0 ? itemName : `${itemName} ${index + 1}`;
+}
+
+/**
+ * Screen-reader instructions and live announcements for one sortable list.
+ * Every announcement names the row and its position so a reorder never
+ * passes silently, and an invalid or canceled drop says so.
+ */
+export function sortableAccessibility(
+  itemName: ReorderItemName,
+  ids: readonly string[],
+): {
+  announcements: {
+    onDragStart(event: ReorderDragEvent): string;
+    onDragOver(event: ReorderDragEvent): string;
+    onDragEnd(event: ReorderDragEvent): string;
+    onDragCancel(event: ReorderDragEvent): string;
+  };
+  screenReaderInstructions: { draggable: string };
+} {
+  const indexOf = (id: string | number) => ids.indexOf(String(id));
+  const positionOf = (id: string | number) => indexOf(id) + 1;
+  const article = /^[aeiou]/i.test(itemName) ? "an" : "a";
+  return {
+    announcements: {
+      onDragStart({ active }) {
+        const index = indexOf(active.id);
+        return `Picked up ${reorderLabel(itemName, index)}, position ${index + 1} of ${ids.length}.`;
+      },
+      onDragOver({ active, over }) {
+        if (!over) return "No valid drop position. The reorder will be canceled.";
+        return `${reorderLabel(itemName, indexOf(active.id))} moved to position ${positionOf(over.id)} of ${ids.length}.`;
+      },
+      onDragEnd({ active, over }) {
+        if (!over) return `Reordering ${reorderLabel(itemName, indexOf(active.id))} canceled.`;
+        return `Dropped ${reorderLabel(itemName, indexOf(active.id))} at position ${positionOf(over.id)} of ${ids.length}.`;
+      },
+      onDragCancel({ active }) {
+        return `Reordering ${reorderLabel(itemName, indexOf(active.id))} canceled.`;
+      },
+    },
+    screenReaderInstructions: {
+      draggable: `To reorder ${article} ${itemName.toLowerCase()}, press Space or Enter to pick it up. Use the up and down arrow keys to move it. Press Space or Enter to drop it, or Escape to cancel.`,
+    },
+  };
+}
+
+/**
+ * Resolve a drag end into list indexes, or null when there is nothing to
+ * commit: no drop target, an unknown id, or a drop in place (a canceled or
+ * outside drop leaves the staged draft alone).
+ */
+export function resolveReorderDrop(
+  ids: readonly string[],
+  event: ReorderDragEvent,
+): { fromIndex: number; toIndex: number } | null {
+  const { over } = event;
+  if (!over) return null;
+  const fromIndex = ids.indexOf(String(event.active.id));
+  const toIndex = ids.indexOf(String(over.id));
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return null;
+  return { fromIndex, toIndex };
+}
+
+/** dnd-kit onDragEnd adapter: commit only a valid within-list move. */
+export function reorderDragEndHandler(
+  ids: readonly string[],
+  onMove: (fromIndex: number, toIndex: number) => void,
+): (event: ReorderDragEvent) => void {
+  return (event) => {
+    const drop = resolveReorderDrop(ids, event);
+    if (drop) onMove(drop.fromIndex, drop.toIndex);
+  };
+}

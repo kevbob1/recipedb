@@ -5,6 +5,20 @@
  */
 import { useReducer, useState } from "react";
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
   CATEGORIES,
   type Category,
   type DraftIngredient,
@@ -19,10 +33,15 @@ import {
 import {
   applyOcrPreview,
   initialReviewSession,
+  moveIngredientLineHandler,
+  moveStepHandler,
   reparseDraft,
+  reorderDragEndHandler,
   reviewFlowReducer,
   runReviewOcr,
   setPageText,
+  sortableAccessibility,
+  type ReorderItemName,
 } from "../lib/review-flow";
 
 export function ReviewEditor({
@@ -63,6 +82,11 @@ export function ReviewEditor({
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
+      <style>{`
+        @media (prefers-reduced-motion: reduce) {
+          [data-sortable-row] { transition-duration: 0s !important; }
+        }
+      `}</style>
       <FieldLabel label="Title" badge={badge(draft.titleConfidence)}>
         <input
           type="text"
@@ -138,6 +162,7 @@ export function ReviewEditor({
       <IngredientListEditor
         ingredients={draft.ingredients}
         onChange={(ingredients) => setDraft({ ...draft, ingredients })}
+        onMove={moveIngredientLineHandler(draft, setDraft)}
       />
 
       <ScaledIngredientList ingredients={draft.ingredients} />
@@ -152,7 +177,11 @@ export function ReviewEditor({
           )
         }
       />
-      <StepListEditor steps={draft.steps} onChange={(steps) => setDraft({ ...draft, steps })} />
+      <StepListEditor
+        steps={draft.steps}
+        onChange={(steps) => setDraft({ ...draft, steps })}
+        onMove={moveStepHandler(draft, setDraft)}
+      />
 
       <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
         <input
@@ -483,19 +512,27 @@ export function ScaledIngredientList({
 function IngredientListEditor({
   ingredients,
   onChange,
+  onMove,
 }: {
   ingredients: RecipeDraft["ingredients"];
   onChange: (i: RecipeDraft["ingredients"]) => void;
+  onMove: (fromIndex: number, toIndex: number) => void;
 }) {
   return (
     <div>
       {ingredients.length === 0 ? (
         <p style={{ color: "#6b655c", fontSize: 13 }}>No ingredients yet. Add the first one below.</p>
       ) : null}
-      {ingredients.map((ing, i) => {
-        const conf = ingredientConfidence(ing);
-        return (
-          <div key={i} style={ingLineStyle}>
+      <SortableCollection
+        items={ingredients}
+        itemName="Ingredient line"
+        idPrefix="ingredient"
+        onMove={onMove}
+      >
+        {(ing, i) => {
+          const conf = ingredientConfidence(ing);
+          return (
+            <div style={ingLineStyle}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <input
                 type="text"
@@ -556,9 +593,10 @@ function IngredientListEditor({
             >
               remove
             </button>
-          </div>
-        );
-      })}
+            </div>
+          );
+        }}
+      </SortableCollection>
       <button
         type="button"
         onClick={() =>
@@ -591,14 +629,22 @@ function IngredientListEditor({
 function StepListEditor({
   steps,
   onChange,
+  onMove,
 }: {
   steps: RecipeDraft["steps"];
   onChange: (s: RecipeDraft["steps"]) => void;
+  onMove: (fromIndex: number, toIndex: number) => void;
 }) {
   return (
     <div>
-      {steps.map((s, i) => (
-        <div key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", marginBottom: 8, background: "#fdfcf8" }}>
+      <SortableCollection
+        items={steps}
+        itemName="Step"
+        idPrefix="step"
+        onMove={onMove}
+      >
+        {(s, i) => (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", marginBottom: 8, background: "#fdfcf8" }}>
           <span style={{ color: "#b04a2f", fontWeight: 700, minWidth: 22 }}>{i + 1}.</span>
           <textarea
             value={s.text}
@@ -609,12 +655,14 @@ function StepListEditor({
           <button
             type="button"
             onClick={() => onChange(steps.filter((_, j) => j !== i).map((row, j) => ({ ...row, position: j + 1 })))}
+            aria-label={`Remove step ${i + 1}`}
             style={ghostBtn}
           >
             ×
           </button>
         </div>
-      ))}
+        )}
+      </SortableCollection>
       <button
         type="button"
         onClick={() => onChange([...steps, { position: steps.length + 1, text: "" }])}
@@ -630,6 +678,110 @@ function StepListEditor({
     out[i] = { ...out[i]!, text };
     onChange(out);
   }
+}
+
+function SortableCollection<T>({
+  items,
+  itemName,
+  idPrefix,
+  onMove,
+  children,
+}: {
+  items: readonly T[];
+  itemName: ReorderItemName;
+  idPrefix: string;
+  onMove: (fromIndex: number, toIndex: number) => void;
+  children: (item: T, index: number) => React.ReactNode;
+}) {
+  const ids = items.map((_, index) => `${idPrefix}-${index}`);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  return (
+    <DndContext
+      sensors={sensors}
+      accessibility={sortableAccessibility(itemName, ids)}
+      onDragEnd={reorderDragEndHandler(ids, onMove)}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {items.map((item, index) => (
+          <SortableRow
+            key={ids[index]}
+            id={ids[index]!}
+            index={index}
+            itemName={itemName}
+          >
+            {children(item, index)}
+          </SortableRow>
+        ))}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function SortableRow({
+  id,
+  index,
+  itemName,
+  children,
+}: {
+  id: string;
+  index: number;
+  itemName: ReorderItemName;
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      data-sortable-row
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 8,
+        transform: CSS.Transform.toString(transform) ?? undefined,
+        transition,
+        opacity: isDragging ? 0.55 : 1,
+        zIndex: isDragging ? 1 : undefined,
+      }}
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        type="button"
+        aria-label={`Reorder ${itemName.toLowerCase()} ${index + 1}`}
+        title={`Reorder ${itemName.toLowerCase()}`}
+        style={{
+          appearance: "none",
+          border: "1px solid #c9c1b1",
+          borderRadius: 8,
+          background: "#fff",
+          color: "#6b655c",
+          cursor: "grab",
+          fontSize: 20,
+          lineHeight: 1,
+          minWidth: 36,
+          minHeight: 44,
+          padding: "8px 6px",
+          flexShrink: 0,
+          touchAction: "none",
+        }}
+      >
+        ⠿
+      </button>
+      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+    </div>
+  );
 }
 
 export const inputStyle: React.CSSProperties = {

@@ -124,9 +124,27 @@ function pairLines<T>(
   const usedBefore = new Set<number>();
   const usedAfter = new Set<number>();
 
-  // Preserve exact matches at their position first. A line shifted by an
-  // insertion/deletion can then be recovered by similarity instead.
+  // Lines with unchanged normalized text are the same line after a pure
+  // reorder, whatever their index (a reordered step also gets its persisted
+  // position renumbered). Pairing by text first keeps a pure reorder of
+  // either list from reading as a modification.
   before.forEach((line, beforeIndex) => {
+    const afterIndex = after.findIndex(
+      (candidate, index) =>
+        !usedAfter.has(index) &&
+        normalizedText(textOf(line)) === normalizedText(textOf(candidate)),
+    );
+    if (afterIndex >= 0) {
+      usedBefore.add(beforeIndex);
+      usedAfter.add(afterIndex);
+      pairs.push({ before: line, after: after[afterIndex]!, beforeIndex, afterIndex });
+    }
+  });
+
+  // Then preserve exact matches at their position. A line shifted by an
+  // insertion/deletion can still be recovered by similarity instead.
+  before.forEach((line, beforeIndex) => {
+    if (usedBefore.has(beforeIndex)) return;
     const afterIndex =
       positionOf === undefined
         ? beforeIndex
@@ -228,7 +246,14 @@ function diffLines<T extends DraftIngredient | DraftStep>(
   const changes: Adjustment[] = [];
 
   for (const pair of pairs) {
-    if (!sameValue(pair.before, pair.after)) {
+    // A pure reorder leaves the raw step text identical (only sequence and
+    // the renumbered position change), so it is not a modification. A real
+    // edit — even one that differs only by punctuation, case, or
+    // whitespace — changes the raw text and still reports.
+    const sameStepText =
+      kind === "step" &&
+      pair.before.text === pair.after.text;
+    if (!sameStepText && !sameValue(pair.before, pair.after)) {
       if (kind === "ingredient") {
         changes.push({
           kind,
