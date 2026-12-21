@@ -61,7 +61,37 @@ npm start            # node server.js (runs migrations first)
 npm test             # vitest run
 npm run typecheck    # tsc --noEmit
 npm run db:generate  # drizzle-kit generate
+npm run token:create --silent -- <name>  # mint an API token (RECIPEDB_PASSWORD, RECIPEDB_BASE)
 ```
+
+### Minting an API token
+
+API tokens have no UI — mint one with the family password. The script logs in
+via `POST /login`, calls `POST /api/tokens`, and prints the `rdb_...` secret
+**once** to stdout (set `RECIPEDB_PASSWORD` or enter it at the hidden prompt;
+status messages go to stderr so `--silent` yields only the token). The name is a
+label, max 64 chars, default `cli`. Target a server with `--base` or
+`RECIPEDB_BASE`; the default is `http://localhost:3000`.
+
+```bash
+# against production (Node fetch needs the mkcert CA for *.k.pd.o)
+NODE_EXTRA_CA_CERTS=~/.local/share/mkcert/rootCA.pem \
+RECIPEDB_PASSWORD=<family-password> \
+npm run token:create --silent -- --base https://recipedb.k.pd.o "scan backfill"
+
+# or against a port-forward on a free local port
+kubectl port-forward deploy/recipedb 3001:3000
+RECIPEDB_PASSWORD=<family-password> \
+npm run token:create --silent -- --base http://localhost:3001 "scan backfill"
+
+# capture into a shell variable
+TOKEN=$(RECIPEDB_PASSWORD=... npm run token:create --silent -- <name>)
+```
+
+`login failed (HTTP 404)` means the base URL is not recipedb (something else,
+such as another app, is listening on that port) — point `--base` at the right
+server, or use a different port-forward port. `login failed: incorrect password`
+means the family password was rejected.
 
 ## Dev container (Docker)
 

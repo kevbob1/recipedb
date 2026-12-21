@@ -72,7 +72,12 @@ curl -s -b /tmp/recipedb-cookies.txt -X POST \
 
 ### 3. Preview targets (no mutations)
 
-The backfill and upload scripts now use a minted bearer token: set `RECIPEDB_TOKEN` to the one-time secret from `curl -b <browser-session-cookie> -H 'content-type: application/json' -d '{"name":"scan backfill"}' http://localhost:3000/api/tokens` using a browser-authenticated session.
+The backfill and upload scripts now use a minted bearer token. Mint one with
+`RECIPEDB_PASSWORD=<FAMILY_PASSWORD> npm run token:create --silent -- "scan backfill"`
+(pass `--base https://recipedb.k.pd.o` to target production, or let it default to
+`RECIPEDB_BASE` / `http://localhost:3000`); the secret prints once to stdout and
+can also be minted from a browser-authenticated session with
+`curl -b <browser-session-cookie> -H 'content-type: application/json' -d '{"name":"scan backfill"}' http://localhost:3000/api/tokens`.
 
 ```bash
 RECIPEDB_TOKEN=<API_TOKEN> npm run backfill:scan -- --dry-run

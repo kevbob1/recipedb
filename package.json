@@ -20,6 +20,7 @@
     "db:backfill-quantity": "tsx scripts/backfill-quantity.ts",
     "backfill:scan": "node scripts/backfill-scan.mjs",
     "reprocess:column-split": "node scripts/reprocess-column-split.mjs",
+    "token:create": "node scripts/mint-token.mjs",
     "ocr:export": "tsx scripts/ocr-export.ts"
   },
   "overrides": {

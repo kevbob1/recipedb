@@ -14,7 +14,8 @@ and its save event is `reparse`, not `revise`.
 ## Preview, then execute
 
 With the production image containing this feature deployed, start a port-forward
-and set `RECIPEDB_TOKEN` to a minted bearer token:
+and set `RECIPEDB_TOKEN` to a minted bearer token (`RECIPEDB_PASSWORD=... npm run
+token:create --silent -- "column split"`):
 
 ```bash
 kubectl port-forward deploy/recipedb 3000:3000
