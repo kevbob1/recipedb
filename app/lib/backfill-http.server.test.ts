@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getDb } from "../db/client.server";
-import { ocrTrainingSamples, recipePages } from "../db/schema.server";
+import { ocrTrainingSamples, recipePages, recipes } from "../db/schema.server";
 import { handleBackfillScanOcrRequest } from "./backfill-http.server";
 import { executeSave } from "./draft-store.server";
 import { createDraft } from "./import";
@@ -195,6 +195,11 @@ describe("handleBackfillScanOcrRequest", () => {
   it("live paths fail before OCR when a scan recipe has no sources", async () => {
     const token = mintToken("backfill http live").secret;
     const scanId = makeRecipe();
+    getDb()
+      .update(recipes)
+      .set({ rawOcrText: null })
+      .where(eq(recipes.id, scanId))
+      .run();
     const backfill = await post(token, { recipeId: scanId });
     expect(backfill.status).toBe(200);
     expect(await backfill.json()).toEqual({

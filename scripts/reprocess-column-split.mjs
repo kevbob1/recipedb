@@ -66,10 +66,18 @@ for (const target of listing.targets) {
       body: JSON.stringify({ recipeId: target.id, mode: "column-split" }),
       signal: AbortSignal.timeout(5 * 60 * 1000),
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}${data?.error ? `: ${data.error}` : ""}`);
-    console.log(`${target.id}\t${target.title}\t${data?.status ?? "completed"}`);
-    if (data?.status === "skipped") skipped += 1;
-    else if (data?.status === "error" || data?.status === "failed") failed += 1;
+    const detail = data?.error ?? data?.reason;
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+    }
+    const status = data?.status ?? "completed";
+    console.log(
+      `${target.id}\t${target.title}\t${status}${
+        (status === "error" || status === "failed") && detail ? `: ${detail}` : ""
+      }`,
+    );
+    if (status === "skipped") skipped += 1;
+    else if (status === "error" || status === "failed") failed += 1;
     else revised += 1;
   } catch (error) {
     console.error(`${target.id}\t${target.title}\terror: ${error instanceof Error ? error.message : "request failed"}`);

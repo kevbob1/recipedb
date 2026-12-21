@@ -243,6 +243,7 @@ export async function reprocessScan(
       id: recipes.id,
       sourceType: recipes.sourceType,
       imageFilename: recipes.imageFilename,
+      rawOcrText: recipes.rawOcrText,
     })
     .from(recipes)
     .where(eq(recipes.id, recipeId))
@@ -274,6 +275,15 @@ export async function reprocessScan(
       recipe.imageFilename,
       mode === "column-split",
     );
+    if (
+      mode === "column-split" &&
+      sources.length === 0 &&
+      recipe.rawOcrText
+    ) {
+      sources = [
+        { pageNo: 1, imageFilename: null, rawOcrText: recipe.rawOcrText },
+      ];
+    }
     let fromSourcePdf = false;
     if ((mode === "backfill" || mode === "column-split") && sources.length === 0) {
       const sourcePath = resolveStoredFilePath(

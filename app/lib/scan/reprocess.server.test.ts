@@ -717,6 +717,79 @@ describe("reprocessScan", () => {
   });
 
   describe("column-split mode", () => {
+    it("uses legacy recipe-level OCR without OCR and keeps the scan unreviewed", async () => {
+      const recipeId = makeRecipe();
+      const rawOcrText =
+        "Waffles\nIngredients\n1 cup flour 2 cups milk\nInstructions\n1. Mix";
+      getDb()
+        .update(recipes)
+        .set({ rawOcrText })
+        .where(eq(recipes.id, recipeId))
+        .run();
+
+      expect(listColumnSplitTargets().targets.map((row) => row.id)).toContain(recipeId);
+      expect(
+        getDb()
+          .select()
+          .from(recipePages)
+          .where(eq(recipePages.recipeId, recipeId))
+          .all(),
+      ).toHaveLength(0);
+      expect(
+        getDb()
+          .select({ imageFilename: recipes.imageFilename })
+          .from(recipes)
+          .where(eq(recipes.id, recipeId))
+          .get()?.imageFilename,
+      ).toBeNull();
+      expect(
+        fs.existsSync(path.join(getImagesDir(), String(recipeId), "source.pdf")),
+      ).toBe(false);
+      expect(
+        getDb()
+          .select()
+          .from(ocrTrainingSamples)
+          .where(eq(ocrTrainingSamples.recipeId, recipeId))
+          .all(),
+      ).toHaveLength(0);
+
+      const result = await reprocessScan(
+        { recipeId, mode: "column-split" },
+        {
+          recognize: async () => {
+            throw new Error("stored OCR should not invoke recognition");
+          },
+        },
+      );
+
+      expect(result).toMatchObject({
+        recipeId,
+        status: "revised",
+        fieldsParsed: { title: "Waffles", ingredientCount: 2 },
+      });
+      expect(
+        getDb()
+          .select({ qty: ingredientLines.qty, item: ingredientLines.item })
+          .from(ingredientLines)
+          .where(eq(ingredientLines.recipeId, recipeId))
+          .all(),
+      ).toEqual([
+        { qty: "", item: "1 cup flour" },
+        { qty: "", item: "2 cups milk" },
+      ]);
+      expect(listSaveEvents(recipeId).at(-1)?.captureMode).toBe("reparse");
+      expect(listSaveEvents(recipeId).some((event) => event.captureMode === "revise"))
+        .toBe(false);
+      const samples = getDb()
+        .select()
+        .from(ocrTrainingSamples)
+        .where(eq(ocrTrainingSamples.recipeId, recipeId))
+        .all();
+      expect(samples).toHaveLength(1);
+      expect(samples.every((sample) => sample.acceptedAt === null)).toBe(true);
+      expect(listColumnSplitTargets().targets.map((row) => row.id)).toContain(recipeId);
+    });
+
     it("parses stored OCR without calling OCR and persists split ingredient rows as a reparse", async () => {
       const recipeId = makeRetainedRecipe();
       getDb()
@@ -769,6 +842,11 @@ describe("reprocessScan", () => {
 
     it("rasterizes a bare source PDF, OCRs the pages, and persists the page text", async () => {
       const recipeId = makeRecipe();
+      getDb()
+        .update(recipes)
+        .set({ rawOcrText: null })
+        .where(eq(recipes.id, recipeId))
+        .run();
       const recipeDir = path.join(getImagesDir(), String(recipeId));
       fs.mkdirSync(recipeDir, { recursive: true });
       fs.writeFileSync(path.join(recipeDir, "source.pdf"), makePdf(1));
@@ -823,6 +901,11 @@ describe("reprocessScan", () => {
       expect(listSaveEvents(emptyId)).toHaveLength(emptyEvents.length);
 
       const missingId = makeRecipe();
+      getDb()
+        .update(recipes)
+        .set({ rawOcrText: null })
+        .where(eq(recipes.id, missingId))
+        .run();
       expect(
         await reprocessScan(
           { recipeId: missingId, mode: "column-split" },
@@ -831,8 +914,26 @@ describe("reprocessScan", () => {
       ).toMatchObject({
         recipeId: missingId,
         status: "failed",
-        reason: "missing-image",
-      });
+          reason: "missing-image",
+        });
+
+      const legacyRawId = makeRecipe();
+      for (const mode of ["backfill", "reparse"] as const) {
+        expect(
+          await reprocessScan(
+            { recipeId: legacyRawId, mode },
+            {
+              recognize: async () => {
+                throw new Error("legacy recipe OCR must not enable this mode");
+              },
+            },
+          ),
+        ).toMatchObject({
+          recipeId: legacyRawId,
+          status: "failed",
+          reason: "missing-image",
+        });
+      }
     });
 
     it("skips human-revised recipes unless forced, and force dry runs write nothing", async () => {

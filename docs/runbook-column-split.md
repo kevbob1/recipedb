@@ -6,10 +6,11 @@ without changing accepted training data or human review history. It targets
 `save_events.capture_mode='revise'` event. Bare PDF uploads with no page rows
 are included.
 
-The reprocessor uses stored page OCR text when present. Recipes without page
-records are rasterized from the retained `source.pdf` and OCR'd. A reprocess
-creates/replaces only machine-origin scan state: samples remain unaccepted,
-and its save event is `reparse`, not `revise`.
+The reprocessor uses stored page OCR text when present. For legacy scans with no
+page records, it uses non-empty recipe-level `raw_ocr_text` without running OCR;
+otherwise recipes without page records are rasterized from the retained
+`source.pdf` and OCR'd. A reprocess creates/replaces only machine-origin scan
+state: samples remain unaccepted, and its save event is `reparse`, not `revise`.
 
 ## Preview, then execute
 
