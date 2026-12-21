@@ -51,6 +51,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const category = sp.get("cat") ?? "";
   const tag = sp.get("tag") ?? "";
   const favoriteOnly = sp.get("fav") === "1";
+  const unreviewedScans = isUnreviewedScanFilterEnabled(sp);
   const ingredientInclude = sp.get("ing") ?? "";
   // "What can I cook?" chips (ADR-0003 §B). Comma-separated in the URL so the
   // state stays shareable and SSR remains the source of truth.
@@ -64,6 +65,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       category: category || null,
       tag: tag || null,
       favoriteOnly: favoriteOnly || null,
+      unreviewedScans: unreviewedScans || null,
       ingredientInclude: ingredientInclude || null,
       cook: cook || null,
     },
@@ -78,6 +80,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     category,
     tag,
     favoriteOnly,
+    unreviewedScans,
     ingredientInclude,
     cook,
     chips: parseChips(cook),
@@ -93,6 +96,7 @@ export default function Index({ loaderData }: Route.ComponentProps) {
     category,
     tag,
     favoriteOnly,
+    unreviewedScans,
     ingredientInclude,
     chips,
     result,
@@ -227,6 +231,16 @@ export default function Index({ loaderData }: Route.ComponentProps) {
             />
             <span>★ Favorites only</span>
           </label>
+          <label style={toggleLabelStyle}>
+            <input
+              type="checkbox"
+              name="unreviewed"
+              value="1"
+              defaultChecked={unreviewedScans}
+              style={{ width: 20, height: 20 }}
+            />
+            <span>Unreviewed scans only</span>
+          </label>
         </div>
       </Form>
 
@@ -268,7 +282,9 @@ export default function Index({ loaderData }: Route.ComponentProps) {
           <EmptyState
             isSearch={!isBrowse}
             hasFilters={
-              Boolean(category || tag || favoriteOnly || ingredientInclude) ||
+              Boolean(
+                category || tag || favoriteOnly || unreviewedScans || ingredientInclude,
+              ) ||
               chips.length > 0
             }
           />
@@ -288,6 +304,12 @@ export default function Index({ loaderData }: Route.ComponentProps) {
       ) : null}
     </main>
   );
+}
+
+export function isUnreviewedScanFilterEnabled(
+  params: URLSearchParams,
+): boolean {
+  return params.get("unreviewed") === "1";
 }
 
 /* --------------------------- subcomponents --------------------------- */
@@ -472,7 +494,7 @@ function CategoryGrid(props: {
   );
 }
 
-function RecipeRow({ hit }: { hit: SearchHit }) {
+export function RecipeRow({ hit }: { hit: SearchHit }) {
   const ranked = typeof hit.missingCount === "number";
   const missingItems = hit.missingItems ?? [];
   const summary = summarizeMissing(missingItems, 3);
@@ -498,6 +520,7 @@ function RecipeRow({ hit }: { hit: SearchHit }) {
             {hit.title}
           </span>
           <span style={rowMetaStyle}>{hit.category}</span>
+          <UnreviewedScanBadge unreviewedScan={hit.unreviewedScan} />
           {ranked ? (
             <span style={rowMissingStyle}>
               {hit.missingCount === 0 ? "nothing missing" : missingText}
@@ -518,6 +541,16 @@ function RecipeRow({ hit }: { hit: SearchHit }) {
       </Link>
     </li>
   );
+}
+
+export function UnreviewedScanBadge({
+  unreviewedScan,
+}: {
+  unreviewedScan: boolean;
+}) {
+  return unreviewedScan ? (
+    <span style={unreviewedBadgeStyle}>Unreviewed scan</span>
+  ) : null;
 }
 
 function EmptyState(props: { isSearch: boolean; hasFilters: boolean }) {
@@ -793,6 +826,16 @@ const missingBadgeStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   whiteSpace: "nowrap",
+};
+
+const unreviewedBadgeStyle: React.CSSProperties = {
+  alignSelf: "start",
+  padding: "3px 8px",
+  borderRadius: 999,
+  background: "#fff4d6",
+  color: "#805b00",
+  fontSize: 12,
+  fontWeight: 600,
 };
 
 const readyBadgeStyle: React.CSSProperties = {

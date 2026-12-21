@@ -74,6 +74,10 @@ _Avoid_: image sidebar, preview pane
 A per-Page pair of raw OCR text and corrected text, captured to improve OCR models. A person confirms the correction for the pair to be accepted.
 _Avoid_: Dataset row, ground truth, training data
 
+**Unreviewed scan**:
+A scanned Recipe that has not yet had its recognized text confirmed or corrected by a person.
+_Avoid_: Pending scan, unaccepted scan
+
 ### Recipe content
 
 **Adjustment**:

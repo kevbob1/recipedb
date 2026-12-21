@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client.server";
 import {
   ingredientLines,
+  ocrTrainingSamples,
   recipes,
   steps,
   tags,
@@ -94,6 +95,41 @@ function seed() {
   ], "Bake at 350.", ["baking", "weekend"]);
 }
 
+function seedScans() {
+  const db = getDb();
+  const insertScan = (title: string, favorite: boolean) => {
+    const now = new Date();
+    const [recipe] = db
+      .insert(recipes)
+      .values({
+        title,
+        isDraft: true,
+        category: "soup",
+        favorite,
+        sourceType: "scan",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .all();
+    if (!recipe) throw new Error("scan insert failed");
+    return recipe.id;
+  };
+  const unreviewedId = insertScan("Unreviewed Tomato Soup", true);
+  const reviewedId = insertScan("Reviewed Tomato Soup", true);
+  db.insert(ocrTrainingSamples)
+    .values({
+      recipeId: reviewedId,
+      pageNo: 1,
+      imageFilename: null,
+      rawOcrText: "Tomato soup",
+      correctedText: "Tomato soup",
+      acceptedAt: new Date(),
+    })
+    .run();
+  return { unreviewedId, reviewedId };
+}
+
 describe("buildFtsQuery", () => {
   it("returns null on empty input", () => {
     expect(buildFtsQuery("")).toBeNull();
@@ -165,6 +201,39 @@ describe("listRecipes (browse)", () => {
       "Oatmeal Cookies",
       "Sourdough Pancakes",
     ]);
+  });
+
+  it("filters unreviewed scans in browse and identifies reviewed/non-scan hits", () => {
+    const { unreviewedId } = seedScans();
+    const { hits, total } = listRecipes({ unreviewedScans: true });
+
+    expect(total).toBe(1);
+    expect(hits.map((hit) => hit.id)).toEqual([unreviewedId]);
+    expect(hits[0]?.unreviewedScan).toBe(true);
+
+    const allHits = listRecipes({}).hits;
+    expect(
+      allHits.find((hit) => hit.title === "Reviewed Tomato Soup")
+        ?.unreviewedScan,
+    ).toBe(false);
+    expect(
+      allHits.find((hit) => hit.title === "Tomato Basil Soup")?.unreviewedScan,
+    ).toBe(false);
+  });
+
+  it("composes the unreviewed scan filter with FTS and other filters", () => {
+    const { unreviewedId } = seedScans();
+    const { hits, total, mode } = listRecipes({
+      query: "tomato soup",
+      category: "soup",
+      favoriteOnly: true,
+      unreviewedScans: true,
+    });
+
+    expect(mode).toBe("search");
+    expect(total).toBe(1);
+    expect(hits[0]?.id).toBe(unreviewedId);
+    expect(hits[0]?.unreviewedScan).toBe(true);
   });
 });
 

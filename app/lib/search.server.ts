@@ -49,6 +49,8 @@ export interface SearchInput {
   tag?: string | null;
   /** When true, only recipes marked favorite are returned. */
   favoriteOnly?: boolean | null;
+  /** When true, only scans without an accepted training sample are returned. */
+  unreviewedScans?: boolean | null;
   /** Case-insensitive substring match on any ingredient item. */
   ingredientInclude?: string | null;
   /**
@@ -65,6 +67,8 @@ export interface SearchHit {
   title: string;
   category: Category;
   favorite: boolean;
+  /** True when this is a Scan with no accepted Training sample. */
+  unreviewedScan: boolean;
   /** ms-since-epoch; used for "recent" ordering and timestamps. */
   updatedAt: number;
   /**
@@ -146,6 +150,15 @@ function filtersFragment(
 
   if (input.favoriteOnly) {
     parts.push(`recipes.favorite = 1`);
+  }
+
+  if (input.unreviewedScans) {
+    parts.push(
+      `recipes.source_type = 'scan' AND NOT EXISTS (
+        SELECT 1 FROM ocr_training_samples ots
+        WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
+      )`,
+    );
   }
 
   const tag = (input.tag ?? "").trim().toLowerCase();
@@ -271,7 +284,13 @@ export function listRecipes(
                 recipes.title AS title,
                 recipes.category AS category,
                 recipes.favorite AS favorite,
-                CAST(recipes.updated_at AS INTEGER) AS updatedAt
+                CAST(recipes.updated_at AS INTEGER) AS updatedAt,
+                CASE
+                  WHEN recipes.source_type = 'scan' AND NOT EXISTS (
+                    SELECT 1 FROM ocr_training_samples ots
+                    WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
+                  ) THEN 1 ELSE 0
+                END AS unreviewedScan
          FROM recipe_fts
          JOIN recipes ON recipes.id = recipe_fts.rowid
          WHERE ${whereSql}
@@ -284,6 +303,7 @@ export function listRecipes(
         category: string;
         favorite: number;
         updatedAt: number;
+        unreviewedScan: number;
       }>;
 
     const totalRow = sqlite
@@ -301,6 +321,7 @@ export function listRecipes(
       category: h.category as Category,
       favorite: Boolean(h.favorite),
       updatedAt: Number(h.updatedAt),
+      unreviewedScan: Boolean(h.unreviewedScan),
     }));
 
     return {
@@ -319,7 +340,13 @@ export function listRecipes(
 
   const rowsRaw = sqlite
     .prepare(
-      `SELECT id, title, category, favorite, updated_at AS updatedAt
+      `SELECT id, title, category, favorite, updated_at AS updatedAt,
+              CASE
+                WHEN source_type = 'scan' AND NOT EXISTS (
+                  SELECT 1 FROM ocr_training_samples ots
+                  WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
+                ) THEN 1 ELSE 0
+              END AS unreviewedScan
          FROM recipes
         WHERE ${whereSql}
         ORDER BY updated_at DESC, title ASC
@@ -331,6 +358,7 @@ export function listRecipes(
       category: string;
       favorite: number;
       updatedAt: number;
+      unreviewedScan: number;
     }>;
 
   const totalRow = sqlite
@@ -347,6 +375,7 @@ export function listRecipes(
     category: r.category as Category,
     favorite: Boolean(r.favorite),
     updatedAt: Number(r.updatedAt),
+    unreviewedScan: Boolean(r.unreviewedScan),
   }));
 
   return {
