@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { getDb } from "../db/client.server";
-import { ocrTrainingSamples, recipes } from "../db/schema.server";
+import { ocrTrainingSamples, recipes, saveEvents } from "../db/schema.server";
 import { withDb } from "../lib/testing/with-db";
 
 vi.mock("../lib/auth.server", () => ({ requireAuth: vi.fn() }));
@@ -13,8 +13,8 @@ import {
 } from "./_index";
 
 /**
- * Seed one scan with an accepted Training sample (reviewed) and one
- * without (unreviewed), mirroring the SearchHit semantics.
+ * Seed a machine-only scan with an accepted sample, a human-reviewed scan,
+ * and a legacy scan with no recorded save history.
  */
 function seedScans() {
   const db = getDb();
@@ -37,9 +37,17 @@ function seedScans() {
   };
   const unreviewedId = insertScan("Unreviewed Tomato Soup");
   const reviewedId = insertScan("Reviewed Tomato Soup");
+  const legacyId = insertScan("Legacy Tomato Soup");
+  db.insert(saveEvents)
+    .values({
+      recipeId: unreviewedId,
+      captureMode: "backfill",
+      savedJson: "{}",
+    })
+    .run();
   db.insert(ocrTrainingSamples)
     .values({
-      recipeId: reviewedId,
+      recipeId: unreviewedId,
       pageNo: 1,
       imageFilename: null,
       rawOcrText: "Tomato soup",
@@ -47,7 +55,14 @@ function seedScans() {
       acceptedAt: new Date(),
     })
     .run();
-  return { unreviewedId, reviewedId };
+  db.insert(saveEvents)
+    .values({
+      recipeId: reviewedId,
+      captureMode: "revise",
+      savedJson: "{}",
+    })
+    .run();
+  return { unreviewedId, reviewedId, legacyId };
 }
 
 function loaderArgs(search: string) {
@@ -60,7 +75,7 @@ describe("home route loader", () => {
   withDb();
 
   it("drives the unreviewed=1 filter end to end", async () => {
-    const { unreviewedId, reviewedId } = seedScans();
+    const { unreviewedId, reviewedId, legacyId } = seedScans();
 
     const filtered = await loader(loaderArgs("?unreviewed=1"));
     expect(filtered.unreviewedScans).toBe(true);
@@ -70,7 +85,7 @@ describe("home route loader", () => {
     const unfiltered = await loader(loaderArgs("/"));
     expect(unfiltered.unreviewedScans).toBe(false);
     expect(unfiltered.result.hits.map((hit) => hit.id).sort()).toEqual(
-      [unreviewedId, reviewedId].sort(),
+      [unreviewedId, reviewedId, legacyId].sort(),
     );
   });
 });

@@ -19,6 +19,7 @@ import {
   ingredientLines,
   ocrTrainingSamples,
   recipes,
+  saveEvents,
   steps,
   tags,
   type NewRecipe,
@@ -117,9 +118,17 @@ function seedScans() {
   };
   const unreviewedId = insertScan("Unreviewed Tomato Soup", true);
   const reviewedId = insertScan("Reviewed Tomato Soup", true);
+  const legacyId = insertScan("Legacy Tomato Soup", true);
+  db.insert(saveEvents)
+    .values({
+      recipeId: unreviewedId,
+      captureMode: "backfill",
+      savedJson: "{}",
+    })
+    .run();
   db.insert(ocrTrainingSamples)
     .values({
-      recipeId: reviewedId,
+      recipeId: unreviewedId,
       pageNo: 1,
       imageFilename: null,
       rawOcrText: "Tomato soup",
@@ -127,7 +136,14 @@ function seedScans() {
       acceptedAt: new Date(),
     })
     .run();
-  return { unreviewedId, reviewedId };
+  db.insert(saveEvents)
+    .values({
+      recipeId: reviewedId,
+      captureMode: "revise",
+      savedJson: "{}",
+    })
+    .run();
+  return { unreviewedId, reviewedId, legacyId };
 }
 
 describe("buildFtsQuery", () => {
@@ -203,8 +219,8 @@ describe("listRecipes (browse)", () => {
     ]);
   });
 
-  it("filters unreviewed scans in browse and identifies reviewed/non-scan hits", () => {
-    const { unreviewedId } = seedScans();
+  it("filters machine-only scans and excludes human-reviewed and legacy scans", () => {
+    const { unreviewedId, reviewedId, legacyId } = seedScans();
     const { hits, total } = listRecipes({ unreviewedScans: true });
 
     expect(total).toBe(1);
@@ -212,17 +228,15 @@ describe("listRecipes (browse)", () => {
     expect(hits[0]?.unreviewedScan).toBe(true);
 
     const allHits = listRecipes({}).hits;
-    expect(
-      allHits.find((hit) => hit.title === "Reviewed Tomato Soup")
-        ?.unreviewedScan,
-    ).toBe(false);
+    expect(allHits.find((hit) => hit.id === reviewedId)?.unreviewedScan).toBe(false);
+    expect(allHits.find((hit) => hit.id === legacyId)?.unreviewedScan).toBe(false);
     expect(
       allHits.find((hit) => hit.title === "Tomato Basil Soup")?.unreviewedScan,
     ).toBe(false);
   });
 
   it("composes the unreviewed scan filter with FTS and other filters", () => {
-    const { unreviewedId } = seedScans();
+    const { unreviewedId, reviewedId, legacyId } = seedScans();
     const { hits, total, mode } = listRecipes({
       query: "tomato soup",
       category: "soup",
@@ -234,6 +248,12 @@ describe("listRecipes (browse)", () => {
     expect(total).toBe(1);
     expect(hits[0]?.id).toBe(unreviewedId);
     expect(hits[0]?.unreviewedScan).toBe(true);
+
+    const allMatchingHits = listRecipes({ query: "tomato soup" }).hits;
+    expect(allMatchingHits.find((hit) => hit.id === reviewedId)?.unreviewedScan)
+      .toBe(false);
+    expect(allMatchingHits.find((hit) => hit.id === legacyId)?.unreviewedScan)
+      .toBe(false);
   });
 });
 

@@ -75,7 +75,7 @@ A per-Page pair of raw OCR text and corrected text, captured to improve OCR mode
 _Avoid_: Dataset row, ground truth, training data
 
 **Unreviewed scan**:
-A scanned Recipe that has not yet had its recognized text confirmed or corrected by a person.
+A Scan captured or reprocessed by a machine but not yet saved through Review by a person. Legacy Scans with no recorded save history are not classified as unreviewed.
 _Avoid_: Pending scan, unaccepted scan
 
 ### Recipe content

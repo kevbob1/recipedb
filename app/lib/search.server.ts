@@ -49,7 +49,7 @@ export interface SearchInput {
   tag?: string | null;
   /** When true, only recipes marked favorite are returned. */
   favoriteOnly?: boolean | null;
-  /** When true, only scans without an accepted training sample are returned. */
+  /** When true, only scans with machine saves but no human save/revise are returned. */
   unreviewedScans?: boolean | null;
   /** Case-insensitive substring match on any ingredient item. */
   ingredientInclude?: string | null;
@@ -67,7 +67,7 @@ export interface SearchHit {
   title: string;
   category: Category;
   favorite: boolean;
-  /** True when this is a Scan with no accepted Training sample. */
+  /** True when this Scan has save history but no human save/revise event. */
   unreviewedScan: boolean;
   /** ms-since-epoch; used for "recent" ordering and timestamps. */
   updatedAt: number;
@@ -104,6 +104,20 @@ const DEFAULT_LIMIT = 50;
  * library is far below it.
  */
 const COOK_NOW_CANDIDATES = 200;
+
+/**
+ * A scan is unreviewed only when it has recorded save history and every save
+ * event is machine-origin. Legacy scans without a ledger entry are unknown,
+ * not presumed unreviewed.
+ */
+const UNREVIEWED_SCAN_SQL = `recipes.source_type = 'scan'
+  AND EXISTS (
+    SELECT 1 FROM save_events se WHERE se.recipe_id = recipes.id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM save_events se
+    WHERE se.recipe_id = recipes.id AND se.capture_mode IN ('save', 'revise')
+  )`;
 
 /**
  * Sanitize a free-text query into a safe FTS5 MATCH expression.
@@ -153,12 +167,7 @@ function filtersFragment(
   }
 
   if (input.unreviewedScans) {
-    parts.push(
-      `recipes.source_type = 'scan' AND NOT EXISTS (
-        SELECT 1 FROM ocr_training_samples ots
-        WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
-      )`,
-    );
+    parts.push(UNREVIEWED_SCAN_SQL);
   }
 
   const tag = (input.tag ?? "").trim().toLowerCase();
@@ -285,12 +294,8 @@ export function listRecipes(
                 recipes.category AS category,
                 recipes.favorite AS favorite,
                 CAST(recipes.updated_at AS INTEGER) AS updatedAt,
-                CASE
-                  WHEN recipes.source_type = 'scan' AND NOT EXISTS (
-                    SELECT 1 FROM ocr_training_samples ots
-                    WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
-                  ) THEN 1 ELSE 0
-                END AS unreviewedScan
+                CASE WHEN ${UNREVIEWED_SCAN_SQL}
+                     THEN 1 ELSE 0 END AS unreviewedScan
          FROM recipe_fts
          JOIN recipes ON recipes.id = recipe_fts.rowid
          WHERE ${whereSql}
@@ -341,12 +346,8 @@ export function listRecipes(
   const rowsRaw = sqlite
     .prepare(
       `SELECT id, title, category, favorite, updated_at AS updatedAt,
-              CASE
-                WHEN source_type = 'scan' AND NOT EXISTS (
-                  SELECT 1 FROM ocr_training_samples ots
-                  WHERE ots.recipe_id = recipes.id AND ots.accepted_at IS NOT NULL
-                ) THEN 1 ELSE 0
-              END AS unreviewedScan
+              CASE WHEN ${UNREVIEWED_SCAN_SQL}
+                   THEN 1 ELSE 0 END AS unreviewedScan
          FROM recipes
         WHERE ${whereSql}
         ORDER BY updated_at DESC, title ASC
