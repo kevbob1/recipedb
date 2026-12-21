@@ -84,6 +84,10 @@ _Avoid_: Pending scan, unaccepted scan
 A human correction to a machine-produced field value or Page text, whether made during import review or by revising a saved Recipe. Adjustments, not the Recipe itself, are the training signal.
 _Avoid_: Edit, change
 
+**Column split**:
+One scanned line containing multiple side-by-side ingredients, represented as separate Ingredient lines in the Draft.
+_Avoid_: Multi-ingredient line
+
 **Ingredient line**:
 One ingredient as the four parts: quantity (a string preserving fractions and ranges like "2-3 cloves", "a bunch"), unit (optional, free-text), item, and note. A quantity may also carry a derived numeric reading — a low and optional high amount, a normalized unit, and a parse status saying whether a number was read — which is used only to scale a displayed recipe; the written quantity remains the source of truth and is never rewritten.
 _Avoid_: Ingredient entry, component

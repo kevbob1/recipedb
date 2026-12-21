@@ -4,6 +4,7 @@ import { recipes } from "../db/schema.server";
 import { apiFailure } from "./api-error.server";
 import { requireAuth } from "./auth.server";
 import {
+  listColumnSplitTargets,
   listReprocessTargets,
   reprocessScan,
 } from "./scan/reprocess.server";
@@ -17,6 +18,9 @@ export async function handleBackfillScanOcrRequest(
 ): Promise<Response> {
   requireAuth(request, { isApi: true });
   if (request.method === "GET") {
+    if (new URL(request.url).searchParams.get("mode") === "column-split") {
+      return Response.json(listColumnSplitTargets());
+    }
     return Response.json(listReprocessTargets());
   }
   if (request.method !== "POST") {
@@ -46,7 +50,10 @@ export async function handleBackfillScanOcrRequest(
     .get();
   if (!recipe) return apiFailure(404, "not-found");
 
-  const mode = body.mode === "reparse" ? "reparse" : "backfill";
+  const mode =
+    body.mode === "reparse" || body.mode === "column-split"
+      ? body.mode
+      : "backfill";
   const result = await reprocessScan({
     recipeId,
     mode,
@@ -57,10 +64,15 @@ export async function handleBackfillScanOcrRequest(
   if (result.status === "planned") {
     return Response.json({
       recipeId,
-      status: mode === "reparse" ? "would-reparse" : "would-backfill",
+      status:
+        mode === "reparse"
+          ? "would-reparse"
+          : mode === "column-split"
+            ? "would-column-split"
+            : "would-backfill",
     });
   }
-  if (mode === "reparse") {
+  if (mode === "reparse" || mode === "column-split") {
     if (result.status === "skipped") {
       return Response.json({ recipeId, status: "skipped", reason: result.reason });
     }

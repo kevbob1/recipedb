@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import { asc, eq } from "drizzle-orm";
 import { getDataDir, getDb, getImagesDir } from "../../db/client.server";
-import { recipePages, recipes } from "../../db/schema.server";
+import {
+  ocrTrainingSamples,
+  recipePages,
+  recipes,
+  saveEvents,
+} from "../../db/schema.server";
 import { executeSave } from "../draft-store.server";
 import { createDraft } from "../import";
 import { joinPageText } from "./page-text";
@@ -14,7 +19,7 @@ import {
   verifyBackfilledSamples,
 } from "./training-samples.server";
 
-export type ReprocessMode = "backfill" | "reparse";
+export type ReprocessMode = "backfill" | "reparse" | "column-split";
 export type ReprocessStatus = "revised" | "skipped" | "failed" | "planned";
 export type ReprocessReason =
   | "not-found"
@@ -58,6 +63,7 @@ const defaultDependencies: ReprocessDependencies = {
 interface PageSource {
   pageNo: number;
   imageFilename: string | null;
+  rawOcrText: string | null;
 }
 
 interface RecognizedPage extends PageSource {
@@ -75,11 +81,13 @@ class OcrFailure extends Error {
 function pageSources(
   recipeId: number,
   imageFilename: string | null,
+  useStoredText: boolean,
 ): PageSource[] {
   const pages = getDb()
     .select({
       pageNo: recipePages.pageNo,
       imageFilename: recipePages.imageFilename,
+      rawOcrText: recipePages.rawOcrText,
     })
     .from(recipePages)
     .where(eq(recipePages.recipeId, recipeId))
@@ -89,9 +97,14 @@ function pageSources(
     return pages.map((page) => ({
       pageNo: page.pageNo,
       imageFilename: page.imageFilename,
+      // Only Column split parses the stored page OCR text; backfill and
+      // reparse keep re-OCRing the retained captures (pinned by tests).
+      rawOcrText: useStoredText ? page.rawOcrText : null,
     }));
   }
-  return imageFilename ? [{ pageNo: 1, imageFilename }] : [];
+  return imageFilename
+    ? [{ pageNo: 1, imageFilename, rawOcrText: null }]
+    : [];
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -113,6 +126,15 @@ async function recognizePages(
 ): Promise<RecognizedPage[]> {
   const pages: RecognizedPage[] = [];
   for (const source of sources) {
+    if (source.rawOcrText !== null) {
+      pages.push({
+        ...source,
+        imageFilename: source.imageFilename ?? "",
+        text: source.rawOcrText,
+        confidence: 1,
+      });
+      continue;
+    }
     if (!source.imageFilename) {
       throw new Error(`missing-image:page-${source.pageNo}`);
     }
@@ -128,6 +150,7 @@ async function recognizePages(
     pages.push({
       pageNo: source.pageNo,
       imageFilename: source.imageFilename,
+      rawOcrText: result.text,
       text: result.text,
       confidence: result.confidence,
     });
@@ -157,6 +180,58 @@ export function listReprocessTargets(): {
   };
 }
 
+export function listColumnSplitTargets(): {
+  targets: { id: number; title: string }[];
+  skipped: {
+    id: number;
+    title: string;
+    reason: "accepted" | "revised";
+  }[];
+} {
+  const db = getDb();
+  const rows = db
+    .select({ id: recipes.id, title: recipes.title })
+    .from(recipes)
+    .where(eq(recipes.sourceType, "scan"))
+    .orderBy(asc(recipes.id))
+    .all();
+  const accepted = new Set(
+    db
+      .select({
+        recipeId: ocrTrainingSamples.recipeId,
+        acceptedAt: ocrTrainingSamples.acceptedAt,
+      })
+      .from(ocrTrainingSamples)
+      .all()
+      .filter((sample) => sample.acceptedAt !== null)
+      .map((sample) => sample.recipeId),
+  );
+  const revised = new Set(
+    db
+      .select({ recipeId: saveEvents.recipeId })
+      .from(saveEvents)
+      .where(eq(saveEvents.captureMode, "revise"))
+      .all()
+      .map((event) => event.recipeId),
+  );
+  return {
+    targets: rows
+      .filter((row) => !accepted.has(row.id) && !revised.has(row.id))
+      .map(({ id, title }) => ({ id, title })),
+    skipped: rows.flatMap<{
+      id: number;
+      title: string;
+      reason: "accepted" | "revised";
+    }>((row) =>
+      accepted.has(row.id)
+        ? [{ id: row.id, title: row.title, reason: "accepted" }]
+        : revised.has(row.id)
+          ? [{ id: row.id, title: row.title, reason: "revised" }]
+          : [],
+    ),
+  };
+}
+
 export async function reprocessScan(
   command: ReprocessCommand,
   deps: ReprocessDependencies = defaultDependencies,
@@ -179,12 +254,28 @@ export async function reprocessScan(
   if (!command.force && isRecipeReviewed(db, recipeId)) {
     return { recipeId, status: "skipped", reason: "reviewed" };
   }
+  if (
+    !command.force &&
+    mode === "column-split" &&
+    db
+      .select({ captureMode: saveEvents.captureMode })
+      .from(saveEvents)
+      .where(eq(saveEvents.recipeId, recipeId))
+      .all()
+      .some((event) => event.captureMode === "revise")
+  ) {
+    return { recipeId, status: "skipped", reason: "reviewed" };
+  }
   if (command.dryRun) return { recipeId, status: "planned" };
 
   try {
-    let sources = pageSources(recipeId, recipe.imageFilename);
+    let sources = pageSources(
+      recipeId,
+      recipe.imageFilename,
+      mode === "column-split",
+    );
     let fromSourcePdf = false;
-    if (mode === "backfill" && sources.length === 0) {
+    if ((mode === "backfill" || mode === "column-split") && sources.length === 0) {
       const sourcePath = resolveStoredFilePath(
         getImagesDir(),
         `${recipeId}/source.pdf`,
@@ -194,6 +285,7 @@ export async function reprocessScan(
         sources = rasterized.map(({ pageNumber, imageFilename }) => ({
           pageNo: pageNumber,
           imageFilename,
+          rawOcrText: null,
         }));
         fromSourcePdf = true;
       }
@@ -207,7 +299,9 @@ export async function reprocessScan(
         recipeId,
         status: "skipped",
         reason: "empty-ocr",
-        ...(mode === "backfill" ? { pageCount: pages.length } : {}),
+        ...(mode === "backfill" || mode === "column-split"
+          ? { pageCount: pages.length }
+          : {}),
       };
     }
 
@@ -219,7 +313,7 @@ export async function reprocessScan(
         imageFilename,
         text: pageText,
       })),
-      ...(mode === "reparse" && recipe.imageFilename
+      ...(mode !== "backfill" && recipe.imageFilename
         ? { imageFilename: recipe.imageFilename }
         : {}),
     });
@@ -241,7 +335,19 @@ export async function reprocessScan(
                 }
               : {}),
           }
-        : { capture: "reparse" as const, recognized: draft }),
+        : {
+            capture: "reparse" as const,
+            recognized: draft,
+            ...(fromSourcePdf
+              ? {
+                  pages: pages.map(({ pageNo, imageFilename, text }) => ({
+                    pageNo,
+                    imageFilename,
+                    text,
+                  })),
+                }
+              : {}),
+          }),
     });
 
     if (mode === "backfill") {

@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getDb, getImagesDir, getRawSqlite } from "../../db/client.server";
 import {
+  ingredientLines,
   ocrTrainingSamples,
   recipePages,
   recipes,
@@ -13,11 +14,15 @@ import { executeSave } from "../draft-store.server";
 import { listSaveEvents } from "../save-events.server";
 import { createDraft } from "../import";
 import { withDb } from "../testing/with-db";
-import { listReprocessTargets, reprocessScan } from "./reprocess.server";
+import {
+  listColumnSplitTargets,
+  listReprocessTargets,
+  reprocessScan,
+} from "./reprocess.server";
 
 withDb();
 
-function makeRecipe(sourceType: "scan" | "manual" = "scan"): number {
+function makeRecipe(sourceType: "scan" | "manual" | "url" = "scan"): number {
   const draft = createDraft({ kind: "scan", text: "Legacy Recipe\n1 cup flour" });
   draft.sourceType = sourceType;
   return executeSave({ kind: "new", draft }).recipeId;
@@ -710,6 +715,211 @@ describe("reprocessScan", () => {
         .toHaveLength(2);
     });
   });
+
+  describe("column-split mode", () => {
+    it("parses stored OCR without calling OCR and persists split ingredient rows as a reparse", async () => {
+      const recipeId = makeRetainedRecipe();
+      getDb()
+        .update(recipePages)
+        .set({ rawOcrText: "Old stew\nIngredients\n1 cup flour 2 cups sugar" })
+        .where(eq(recipePages.recipeId, recipeId))
+        .run();
+      const beforeSample = getDb()
+        .select()
+        .from(ocrTrainingSamples)
+        .where(eq(ocrTrainingSamples.recipeId, recipeId))
+        .get();
+      const result = await reprocessScan(
+        { recipeId, mode: "column-split" },
+        {
+          recognize: async () => {
+            throw new Error("stored OCR should not invoke recognition");
+          },
+        },
+      );
+
+      expect(result).toMatchObject({
+        recipeId,
+        status: "revised",
+        fieldsParsed: { title: "Old stew", ingredientCount: 2 },
+      });
+      expect(
+        getDb()
+          .select({ qty: ingredientLines.qty, item: ingredientLines.item })
+          .from(ingredientLines)
+          .where(eq(ingredientLines.recipeId, recipeId))
+          .all(),
+      ).toEqual([
+        { qty: "", item: "1 cup flour" },
+        { qty: "", item: "2 cups sugar" },
+      ]);
+      const events = listSaveEvents(recipeId);
+      expect(events.at(-1)?.captureMode).toBe("reparse");
+      expect(events.some((event) => event.captureMode === "revise")).toBe(false);
+      const sample = getDb()
+        .select()
+        .from(ocrTrainingSamples)
+        .where(eq(ocrTrainingSamples.recipeId, recipeId))
+        .get();
+      expect(sample).toMatchObject({
+        rawOcrText: beforeSample?.rawOcrText,
+        acceptedAt: null,
+      });
+    });
+
+    it("rasterizes a bare source PDF, OCRs the pages, and persists the page text", async () => {
+      const recipeId = makeRecipe();
+      const recipeDir = path.join(getImagesDir(), String(recipeId));
+      fs.mkdirSync(recipeDir, { recursive: true });
+      fs.writeFileSync(path.join(recipeDir, "source.pdf"), makePdf(1));
+      const result = await reprocessScan(
+        { recipeId, mode: "column-split" },
+        { recognize: recognized("PDF stew\nIngredients\n2 cups beans") },
+      );
+
+      expect(result).toMatchObject({
+        recipeId,
+        status: "revised",
+        fieldsParsed: { title: "PDF stew", ingredientCount: 1 },
+      });
+      expect(
+        getDb()
+          .select({
+            pageNo: recipePages.pageNo,
+            imageFilename: recipePages.imageFilename,
+            rawOcrText: recipePages.rawOcrText,
+          })
+          .from(recipePages)
+          .where(eq(recipePages.recipeId, recipeId))
+          .all(),
+      ).toEqual([
+        {
+          pageNo: 1,
+          imageFilename: `${recipeId}/page-1.png`,
+          rawOcrText: "PDF stew Ingredients 2 cups beans",
+        },
+      ]);
+      expect(listSaveEvents(recipeId).at(-1)?.captureMode).toBe("reparse");
+    });
+
+    it("skips empty stored OCR and fails when the recipe has no image sources", async () => {
+      const emptyId = makeRetainedRecipe();
+      getDb()
+        .update(recipePages)
+        .set({ rawOcrText: " \n\t" })
+        .where(eq(recipePages.recipeId, emptyId))
+        .run();
+      const emptyEvents = listSaveEvents(emptyId);
+      expect(
+        await reprocessScan(
+          { recipeId: emptyId, mode: "column-split" },
+          {
+            recognize: async () => {
+              throw new Error("stored OCR should not invoke recognition");
+            },
+          },
+        ),
+      ).toMatchObject({ status: "skipped", reason: "empty-ocr", pageCount: 1 });
+      expect(listSaveEvents(emptyId)).toHaveLength(emptyEvents.length);
+
+      const missingId = makeRecipe();
+      expect(
+        await reprocessScan(
+          { recipeId: missingId, mode: "column-split" },
+          { recognize: recognized({}) },
+        ),
+      ).toMatchObject({
+        recipeId: missingId,
+        status: "failed",
+        reason: "missing-image",
+      });
+    });
+
+    it("skips human-revised recipes unless forced, and force dry runs write nothing", async () => {
+      const recipeId = makeRetainedRecipe();
+      executeSave({
+        kind: "revise",
+        recipeId,
+        draft: createDraft({ kind: "scan", text: "Human revision" }),
+      });
+      // Re-add an unaccepted retained sample/page after the human save so the
+      // revise event, rather than an accepted sample, is the skip condition.
+      getDb()
+        .insert(recipePages)
+        .values({
+          recipeId,
+          pageNo: 1,
+          imageFilename: null,
+          rawOcrText: "Human revision\nIngredients\n1 cup flour 2 cups sugar",
+        })
+        .run();
+      getDb()
+        .insert(ocrTrainingSamples)
+        .values({
+          recipeId,
+          pageNo: 1,
+          imageFilename: null,
+          rawOcrText: "First captured OCR",
+          correctedText: "Human revision",
+          acceptedAt: null,
+        })
+        .run();
+
+      expect(
+        await reprocessScan(
+          { recipeId, mode: "column-split" },
+          { recognize: recognized({}) },
+        ),
+      ).toEqual({ recipeId, status: "skipped", reason: "reviewed" });
+
+      const before = {
+        recipe: getDb().select().from(recipes).where(eq(recipes.id, recipeId)).get(),
+        pages: getDb()
+          .select()
+          .from(recipePages)
+          .where(eq(recipePages.recipeId, recipeId))
+          .all(),
+        samples: getDb()
+          .select()
+          .from(ocrTrainingSamples)
+          .where(eq(ocrTrainingSamples.recipeId, recipeId))
+          .all(),
+        events: listSaveEvents(recipeId),
+      };
+      expect(
+        await reprocessScan(
+          { recipeId, mode: "column-split", force: true, dryRun: true },
+          { recognize: recognized({}) },
+        ),
+      ).toEqual({ recipeId, status: "planned" });
+      expect({
+        recipe: getDb().select().from(recipes).where(eq(recipes.id, recipeId)).get(),
+        pages: getDb()
+          .select()
+          .from(recipePages)
+          .where(eq(recipePages.recipeId, recipeId))
+          .all(),
+        samples: getDb()
+          .select()
+          .from(ocrTrainingSamples)
+          .where(eq(ocrTrainingSamples.recipeId, recipeId))
+          .all(),
+        events: listSaveEvents(recipeId),
+      }).toEqual(before);
+
+      expect(
+        await reprocessScan(
+          { recipeId, mode: "column-split", force: true },
+          {
+            recognize: async () => {
+              throw new Error("stored OCR should not invoke recognition");
+            },
+          },
+        ),
+      ).toMatchObject({ recipeId, status: "revised" });
+      expect(listSaveEvents(recipeId).at(-1)?.captureMode).toBe("reparse");
+    });
+  });
 });
 
 describe("listReprocessTargets", () => {
@@ -736,5 +946,59 @@ describe("listReprocessTargets", () => {
     expect(
       [...listing.targets, ...listing.skipped].map((row) => row.id),
     ).not.toContain(manualId);
+  });
+});
+
+describe("listColumnSplitTargets", () => {
+  it("lists unreviewed scans and skips accepted or human-revised scans with accepted precedence", async () => {
+    const targetId = makeRecipe();
+    const acceptedId = makeRecipe();
+    const revisedId = makeRecipe();
+    const acceptedAndRevisedId = makeRecipe();
+    const reparsedId = makeRetainedRecipe();
+    const manualId = makeRecipe("manual");
+    const urlId = makeRecipe("url");
+
+    executeSave({
+      kind: "revise",
+      recipeId: revisedId,
+      draft: createDraft({ kind: "scan", text: "Human revised" }),
+    });
+    executeSave({
+      kind: "revise",
+      recipeId: acceptedAndRevisedId,
+      draft: createDraft({ kind: "scan", text: "Human revised accepted" }),
+    });
+    for (const recipeId of [acceptedId, acceptedAndRevisedId]) {
+      getDb()
+        .insert(ocrTrainingSamples)
+        .values({
+          recipeId,
+          pageNo: 1,
+          imageFilename: null,
+          rawOcrText: "Original OCR",
+          correctedText: "Reviewed OCR",
+          acceptedAt: new Date("2026-01-01T00:00:00.000Z"),
+        })
+        .run();
+    }
+    await reprocessScan(
+      { recipeId: reparsedId, mode: "reparse" },
+      { recognize: recognized("Reparsed stew\nIngredients\n1 cup beans") },
+    );
+
+    const listing = listColumnSplitTargets();
+    expect(listing.targets.map((row) => row.id)).toEqual(
+      expect.arrayContaining([targetId, reparsedId]),
+    );
+    expect(listing.targets.map((row) => row.id)).not.toEqual(
+      expect.arrayContaining([acceptedId, revisedId, acceptedAndRevisedId]),
+    );
+    expect(listing.skipped.find((row) => row.id === acceptedId)?.reason).toBe("accepted");
+    expect(listing.skipped.find((row) => row.id === revisedId)?.reason).toBe("revised");
+    expect(listing.skipped.find((row) => row.id === acceptedAndRevisedId)?.reason).toBe("accepted");
+    expect(
+      [...listing.targets, ...listing.skipped].map((row) => row.id),
+    ).not.toEqual(expect.arrayContaining([manualId, urlId]));
   });
 });

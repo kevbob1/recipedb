@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getDb } from "../db/client.server";
-import { ocrTrainingSamples } from "../db/schema.server";
+import { ocrTrainingSamples, recipePages } from "../db/schema.server";
 import { handleBackfillScanOcrRequest } from "./backfill-http.server";
 import { executeSave } from "./draft-store.server";
 import { createDraft } from "./import";
@@ -114,12 +114,37 @@ describe("handleBackfillScanOcrRequest", () => {
     });
   });
 
+  it("lists column-split targets on GET when requested", async () => {
+    const recipeId = makeRecipe();
+    const token = mintToken("column split http list").secret;
+    const response = await handleBackfillScanOcrRequest(
+      new Request("http://localhost/api/backfill/scan-ocr?mode=column-split", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      targets: [{ id: recipeId, title: "Module recipe" }],
+      skipped: [],
+    });
+  });
+
   it("answers dry runs for both modes from a single code path", async () => {
     const token = mintToken("backfill http dry run").secret;
     const targetId = makeRecipe();
     expect(
       await (await post(token, { recipeId: targetId, dryRun: true })).json(),
     ).toEqual({ recipeId: targetId, status: "would-backfill" });
+    expect(
+      await (
+        await post(token, {
+          recipeId: targetId,
+          mode: "column-split",
+          dryRun: true,
+        })
+      ).json(),
+    ).toEqual({ recipeId: targetId, status: "would-column-split" });
     expect(
       await (
         await post(token, { recipeId: targetId, mode: "reparse", dryRun: true })
@@ -177,6 +202,16 @@ describe("handleBackfillScanOcrRequest", () => {
       status: "failed",
       error: "missing-image",
     });
+    const columnSplit = await post(token, {
+      recipeId: scanId,
+      mode: "column-split",
+    });
+    expect(columnSplit.status).toBe(200);
+    expect(await columnSplit.json()).toEqual({
+      recipeId: scanId,
+      status: "error",
+      error: "missing-image",
+    });
 
     const manualId = makeRecipe("manual");
     const reparse = await post(token, { recipeId: manualId, mode: "reparse" });
@@ -185,6 +220,33 @@ describe("handleBackfillScanOcrRequest", () => {
       recipeId: manualId,
       status: "skipped",
       reason: "not-scan",
+    });
+  });
+
+  it("live column-split parses stored OCR and returns parsed field counts", async () => {
+    const token = mintToken("column split http live").secret;
+    const recipeId = makeRecipe();
+    getDb()
+      .insert(recipePages)
+      .values({
+        recipeId,
+        pageNo: 1,
+        imageFilename: null,
+        rawOcrText:
+          "Stored stew\nIngredients\n2 cups lentils\nInstructions\n1. Simmer",
+      })
+      .run();
+
+    const response = await post(token, {
+      recipeId,
+      mode: "column-split",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      recipeId,
+      status: "reparsed",
+      fieldsParsed: { title: "Stored stew", ingredientCount: 1, stepCount: 1 },
     });
   });
 });

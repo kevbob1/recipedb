@@ -140,6 +140,36 @@ describe("createDraft — scan adapter", () => {
       { pageNo: 1, imageFilename: null, text: "page one" },
     ]);
   });
+
+  it("splits a column-merged OCR ingredient into two draft lines", () => {
+    const draft = createDraft({
+      kind: "scan",
+      text: [
+        "Ingredients",
+        "1/4 cup water          v4 tsp. Worcestershire sauce",
+      ].join("\n"),
+    });
+
+    expect(draft.ingredients.map((ingredient) => ingredient.text)).toEqual([
+      "1/4 cup water",
+      "1/4 tsp. Worcestershire sauce",
+    ]);
+  });
+
+  it("keeps a wide-gap instruction line intact and does not normalize its text", () => {
+    const stepText = "Stir the sauce          v4 tsp. Worcestershire sauce";
+    const draft = createDraft({
+      kind: "scan",
+      text: ["Instructions", `1. ${stepText}`].join("\n"),
+    });
+
+    // The existing step adapter collapses whitespace but must neither split
+    // the line nor apply the scan ingredient OCR-fraction normalization.
+    expect(draft.steps.map((step) => step.text)).toEqual([
+      "Stir the sauce v4 tsp. Worcestershire sauce",
+    ]);
+    expect(draft.ingredients).toEqual([]);
+  });
 });
 
 describe("createDraft — manual adapter", () => {

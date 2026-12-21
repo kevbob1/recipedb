@@ -33,6 +33,7 @@ import {
 } from "./draft";
 import { guessCategory } from "./ocr";
 import { trimOnly, trimOnlyRequired } from "./normalize";
+import { splitScanIngredientLine } from "./scan/column-split";
 
 /** A draft imported from a URL, plus the capture the server retained (if any). */
 export interface ImportedDraft {
@@ -235,7 +236,7 @@ function parseOcrText(rawText: string): ParsedOcrText {
 
     if (mode === "ingredients" || (mode === "unknown" && looksIngredient)) {
       mode = "ingredients";
-      ingredients.push(ingredientFromRawLine(line));
+      ingredients.push(...splitScanIngredientLine(line).map(ingredientFromRawLine));
     } else if (mode === "steps" || (mode === "unknown" && looksStep)) {
       mode = "steps";
       const text = line.replace(/^\d+[\.\)]\s+/, "").replace(/^step\s*\d*:?\s*/i, "");
