@@ -177,6 +177,29 @@ describe("save seam — pure validation", () => {
     expect(validated.imageBytes).toEqual(bytes);
   });
 
+  it("defaults absent page uploads and rejects malformed upload entries", () => {
+    const absentCommand: unknown = {
+      kind: "new",
+      draft: draft("No pages"),
+      pageFiles: null,
+    };
+    const absent = validateSaveCommand(absentCommand as SaveCommand);
+    expect(absent.kind).toBe("new");
+    if (absent.kind !== "new") throw new Error("unreachable");
+    expect(absent.pageFiles).toEqual([]);
+
+    for (const pageFiles of [false, [null], [{ pageNo: 0, bytes: Buffer.alloc(0) }]]) {
+      const command: unknown = {
+        kind: "new",
+        draft: draft("Malformed page upload"),
+        pageFiles,
+      };
+      expect(() => validateSaveCommand(command as SaveCommand)).toThrowError(
+        SaveError,
+      );
+    }
+  });
+
   it("accepts recipe-relative or staged images only on a new save", () => {
     expect(() =>
       validateSaveCommand({
@@ -265,6 +288,16 @@ describe("save seam — pure validation", () => {
     expect(() =>
       validateSaveCommand(command as SaveCommand),
     ).toThrowError(SaveError);
+  });
+
+  it("rejects an unknown command kind from an untyped caller", () => {
+    const command: unknown = { kind: "unexpected" };
+    expect(() => validateSaveCommand(command as SaveCommand)).toThrow(
+      'Unknown save command "unexpected".',
+    );
+    expect(() =>
+      validateSaveCommand({} as SaveCommand),
+    ).toThrow('Unknown save command "undefined".');
   });
 
   it("rejects an acceptance timestamp unless capture is backfill", () => {

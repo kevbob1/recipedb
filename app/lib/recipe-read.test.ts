@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client.server";
-import { recipes } from "../db/schema.server";
+import { recipePages, recipes } from "../db/schema.server";
 import { blankDraft, type RecipeDraft } from "./draft";
 import { deleteRecipe, executeSave } from "./draft-store.server";
 import { loadDraft, loadRecipeForRoute, type RecipeLoad } from "./recipe-read.server";
@@ -152,6 +152,25 @@ describe("loadRecipeForRoute — stored recipe", () => {
       { pageNo: 2, imageFilename: null, text: "second page" },
     ]);
     expect(loadDraft(recipeId)?.raw).toBe("raw ocr text");
+  });
+
+  it("uses empty text for a stored page with no OCR text", () => {
+    const scanDraft: RecipeDraft = {
+      ...readDraft(),
+      sourceType: "scan",
+      rawOcrText: "page text",
+      pages: [{ pageNo: 1, imageFilename: null, text: "page text" }],
+    };
+    const recipeId = executeSave({ kind: "new", draft: scanDraft }).recipeId;
+    getDb()
+      .update(recipePages)
+      .set({ rawOcrText: null })
+      .where(eq(recipePages.recipeId, recipeId))
+      .run();
+
+    expect(loadDraft(recipeId)?.pages).toEqual([
+      { pageNo: 1, imageFilename: null, text: "" },
+    ]);
   });
 
   it("loads nothing through the low-level loadDraft for an unknown id", () => {

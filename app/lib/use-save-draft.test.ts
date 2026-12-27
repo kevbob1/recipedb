@@ -209,6 +209,21 @@ describe("save", () => {
     expect(form.get("pdf")).not.toBeNull();
   });
 
+  it("omits a missing draft from a multipart payload", async () => {
+    mocks.fetch.mockResolvedValue(jsonResponse({ recipeId: 12 }));
+    mount();
+
+    await Reflect.apply(hook.save, undefined, [
+      undefined,
+      null,
+      { pageBlobs: [new Blob(["raster"])] },
+    ]);
+
+    const form = mocks.fetch.mock.calls[0]![1]!.body as FormData;
+    expect(form.get("draft")).toBeNull();
+    expect(form.get("page-1")).not.toBeNull();
+  });
+
   it("combines the photo capture with page extras", async () => {
     mocks.fetch.mockResolvedValue(jsonResponse({ recipeId: 13 }));
     mount();
@@ -351,6 +366,15 @@ describe("remove", () => {
     await expect(hook.remove()).rejects.toBeInstanceOf(SaveDraftError);
     hook = react.settle() as UseSaveDraft;
     expect(hook.error).toBe("Couldn't delete it.");
+  });
+
+  it("uses a safe fallback message when delete rejects with a non-Error", async () => {
+    mocks.fetch.mockRejectedValue("offline");
+    mount(11);
+
+    await expect(hook.remove()).rejects.toBe("offline");
+    hook = react.settle() as UseSaveDraft;
+    expect(hook.error).toBe("Couldn't delete.");
   });
 });
 
