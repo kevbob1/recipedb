@@ -205,8 +205,8 @@ describe("shared loader wiring", () => {
   });
 
   it("links the home list to the read view, not straight to review", () => {
-    const src = fs.readFileSync(repoFile("app/routes/_index.tsx"), "utf8");
-    const start = src.indexOf("function RecipeRow");
+    const src = fs.readFileSync(repoFile("app/routes/_index-ui.tsx"), "utf8");
+    const start = src.indexOf("export function EditorialRecipeRow");
     expect(start).toBeGreaterThan(-1);
     const body = src.slice(start, src.indexOf("\n}", start));
     expect(body).toContain("to={`/recipes/${hit.id}`}");
