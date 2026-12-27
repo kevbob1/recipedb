@@ -64,7 +64,7 @@ describe("login route", () => {
   });
 
   it.each([
-    ["bad-password", "Bad password", "#a26800"],
+    ["bad-password", "Bad password", "#805b00"],
     ["auth-not-configured", "FAMILY_PASSWORD_HASH is not set.", "#9a3030"],
   ] as const)("renders the %s action message", async (error, message, color) => {
     const formData = new FormData();

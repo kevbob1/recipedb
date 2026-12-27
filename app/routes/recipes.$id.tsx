@@ -16,6 +16,15 @@ import type { Route } from "./+types/recipes.$id";
 import { ScaledIngredientList } from "./review-editor";
 import { loadRecipeForRoute } from "../lib/recipe-read.server";
 import { requireAuth } from "../lib/auth.server";
+import {
+  cardStyle as themeCardStyle,
+  colors,
+  fonts,
+  ghostBtn,
+  layout,
+  primaryBtn,
+  radii,
+} from "../lib/theme";
 
 export function meta({ data }: Route.MetaArgs) {
   if (!data) return [{ title: "Recipe — recipedb" }];
@@ -153,12 +162,12 @@ export default function ReadRoute({ loaderData }: Route.ComponentProps) {
 /* ------------------------------- styles ------------------------------- */
 /* Inline objects, matching the idiom used by home, review, and cook. */
 
-const muted = "#6b655c";
-const brand = "#b04a2f";
+const muted = colors.muted;
+const brand = colors.accent;
 
 const shellStyle: React.CSSProperties = {
-  fontFamily: "system-ui, sans-serif",
-  maxWidth: 720,
+  fontFamily: fonts.body,
+  maxWidth: layout.form,
   margin: "0 auto",
   padding: "0.5rem 16px 6rem",
 };
@@ -169,11 +178,9 @@ const backRowStyle: React.CSSProperties = {
 };
 
 const cardStyle: React.CSSProperties = {
+  ...themeCardStyle,
   margin: "12px 0 0",
-  padding: "14px 16px",
-  border: "1px solid #e3ddd2",
-  borderRadius: 14,
-  background: "#fff",
+  padding: "18px 20px",
 };
 
 const eyebrowStyle: React.CSSProperties = {
@@ -187,8 +194,8 @@ const eyebrowStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: "4px 0 0",
-  fontSize: "1.5rem",
-  lineHeight: 1.25,
+  font: `700 clamp(2rem, 6vw, 2.8rem)/1.08 ${fonts.display}`,
+  letterSpacing: "-0.04em",
 };
 
 const metaStyle: React.CSSProperties = {
@@ -208,11 +215,11 @@ const tagListStyle: React.CSSProperties = {
 
 const tagStyle: React.CSSProperties = {
   fontSize: 12,
-  border: "1px solid #e3ddd2",
-  background: "#fdfcf8",
-  borderRadius: 999,
+  border: `1px solid ${colors.line}`,
+  background: colors.surfaceMuted,
+  borderRadius: radii.pill,
   padding: "3px 10px",
-  color: "#3a332b",
+  color: colors.ink,
 };
 
 const actionRowStyle: React.CSSProperties = {
@@ -223,25 +230,13 @@ const actionRowStyle: React.CSSProperties = {
 };
 
 const primaryLinkStyle: React.CSSProperties = {
-  display: "inline-block",
-  padding: "11px 18px",
-  background: brand,
-  color: "#fff",
-  borderRadius: 999,
+  ...primaryBtn,
   textDecoration: "none",
-  fontWeight: 600,
-  fontSize: 14,
 };
 
 const ghostLinkStyle: React.CSSProperties = {
-  display: "inline-block",
-  padding: "11px 18px",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  color: "inherit",
-  borderRadius: 999,
+  ...ghostBtn,
   textDecoration: "none",
-  fontSize: 14,
 };
 
 const sourceStyle: React.CSSProperties = {
@@ -253,9 +248,8 @@ const sourceStyle: React.CSSProperties = {
 
 const sectionTitleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  font: `700 20px ${fonts.display}`,
   letterSpacing: "0.06em",
-  textTransform: "uppercase",
 };
 
 const mutedStyle: React.CSSProperties = {
@@ -283,8 +277,8 @@ const badgeStyle: React.CSSProperties = {
   width: 28,
   height: 28,
   borderRadius: 999,
-  background: "#efe9df",
-  color: "#3a332b",
+  background: colors.surfaceMuted,
+  color: colors.ink,
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
@@ -296,7 +290,7 @@ const stepTextStyle: React.CSSProperties = {
   margin: 0,
   fontSize: "1rem",
   lineHeight: 1.5,
-  color: "#3a332b",
+  color: colors.ink,
 };
 
 const linkStyle: React.CSSProperties = { color: brand };

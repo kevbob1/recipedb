@@ -66,6 +66,7 @@ import {
 } from "../lib/add-route-flow";
 import { ReviewEditor, inputStyle, primaryBtn, ghostBtn } from "./review-editor";
 import { requireAuth } from "../lib/auth.server";
+import { colors, fonts, radii } from "../lib/theme";
 
 export function meta(_args: Route.MetaArgs) {
   return [{ title: "Add a recipe — recipedb" }];
@@ -83,7 +84,8 @@ type Step = AddFlowState["step"];
 
 export default function AddRoute(_args: Route.ComponentProps) {
   return (
-    <main style={{ maxWidth: 640, margin: "0 auto", padding: "1.5rem 1rem 8rem", fontFamily: "system-ui, sans-serif" }}>
+    <main style={{ maxWidth: 640, margin: "0 auto", padding: "24px 16px 96px", fontFamily: fonts.body }}>
+      <style>{`.add-sticky-bar { bottom: 76px; } @media (min-width: 721px) { .add-sticky-bar { bottom: 0; } }`}</style>
       <StepperShell />
     </main>
   );
@@ -120,8 +122,8 @@ export function StepperShell({
   return (
     <>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <h1 style={{ margin: 0, fontSize: "1.25rem" }}>New recipe</h1>
-        <span style={{ fontSize: "0.8rem", color: "#6b655c" }}>
+         <h1 style={{ margin: 0, font: `700 2rem ${fonts.display}`, letterSpacing: "-0.03em" }}>New recipe</h1>
+         <span style={{ fontSize: "0.8rem", color: colors.muted }}>
           <strong>Draft</strong> · {need.total} fields · {need.need} need eyes
         </span>
       </header>
@@ -176,15 +178,15 @@ export function StepperShell({
 
 function StepperProgress({ step, labels }: { step: Step; labels: string[] }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "14px 0 18px", fontSize: "0.8rem", color: "#6b655c" }}>
+   <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "18px 0 24px", fontSize: "0.8rem", color: colors.muted }}>
       {[1, 2, 3, 4].map((n) => (
         <span
           key={n}
           style={{
             flex: 1,
             height: 4,
-            background: n <= step ? "#b04a2f" : "#e3ddd2",
-            borderRadius: 2,
+             background: n <= step ? colors.accent : colors.line,
+             borderRadius: radii.pill,
           }}
         />
       ))}
@@ -197,8 +199,8 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
   const picks = createEntryPickHandlers(onPick);
   return (
     <section>
-      <h2 style={{ margin: "0 0 4px" }}>Add a recipe</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>Pick how you want to bring it in. Everything lands as a draft for review.</p>
+       <h2 style={{ margin: "0 0 4px", font: `700 1.6rem ${fonts.display}` }}>Add a recipe</h2>
+       <p style={{ color: colors.muted, marginTop: 0 }}>Pick how you want to bring it in. Everything lands as a draft for review.</p>
       <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
         <button
           type="button"
@@ -208,7 +210,7 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         >
           <span style={{ fontSize: 22 }}>🔗</span>
           <strong>Paste a public URL</strong>
-          <span style={{ color: "#6b655c", fontSize: 12 }}>Title, ingredients, steps parsed from the page</span>
+          <span style={{ color: colors.muted, fontSize: 12 }}>Title, ingredients, steps parsed from the page</span>
         </button>
         <button
           type="button"
@@ -218,7 +220,7 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         >
           <span style={{ fontSize: 22 }}>📷</span>
           <strong>Snap a photo of a printout</strong>
-          <span style={{ color: "#6b655c", fontSize: 12 }}>Local OCR — the photo is kept with the recipe for re-runs</span>
+          <span style={{ color: colors.muted, fontSize: 12 }}>Local OCR — the photo is kept with the recipe for re-runs</span>
         </button>
         <button
           type="button"
@@ -228,7 +230,7 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         >
           <span style={{ fontSize: 22 }}>🗂️</span>
           <strong>Import a batch of photos or PDFs</strong>
-          <span style={{ color: "#6b655c", fontSize: 12 }}>Up to {MAX_BULK_FILES} files — each is read and saved automatically</span>
+          <span style={{ color: colors.muted, fontSize: 12 }}>Up to {MAX_BULK_FILES} files — each is read and saved automatically</span>
         </button>
         <button
           type="button"
@@ -238,7 +240,7 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         >
           <span style={{ fontSize: 22 }}>✍️</span>
           <strong>Type it in</strong>
-          <span style={{ color: "#6b655c", fontSize: 12 }}>Blank form, you fill every field</span>
+          <span style={{ color: colors.muted, fontSize: 12 }}>Blank form, you fill every field</span>
         </button>
       </div>
     </section>
@@ -247,9 +249,9 @@ export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
 
 const entryBtnStyle: React.CSSProperties = {
   appearance: "none",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  borderRadius: 14,
+   border: `1px solid ${colors.lineStrong}`,
+   background: colors.surface,
+   borderRadius: radii.medium,
   padding: "16px",
   textAlign: "left",
   cursor: "pointer",
@@ -258,8 +260,8 @@ const entryBtnStyle: React.CSSProperties = {
   flexDirection: "column",
   gap: 4,
   justifyContent: "center",
-  font: "inherit",
-  color: "inherit",
+   font: `15px ${fonts.body}`,
+   color: colors.ink,
 };
 
 export function Step2Get(props: {
@@ -278,7 +280,7 @@ export function Step2Get(props: {
     return (
       <section>
         <h2 style={{ margin: "0 0 4px" }}>Paste a public URL</h2>
-        <p style={{ color: "#6b655c", marginTop: 0 }}>
+        <p style={{ color: colors.muted, marginTop: 0 }}>
           We fetch the page and parse JSON-LD on the server. Missing fields are flagged in review.
         </p>
         <label style={fieldLabelStyle}>
@@ -291,7 +293,7 @@ export function Step2Get(props: {
             style={inputStyle}
           />
         </label>
-        {props.error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{props.error}</p> : null}
+        {props.error ? <p style={{ color: colors.danger, fontSize: 13 }}>{props.error}</p> : null}
         <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={props.onUrlImport} disabled={props.submitting} />
       </section>
     );
@@ -302,7 +304,7 @@ export function Step2Get(props: {
   return (
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Type it in</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>Nothing to do here — head to Review to fill the form.</p>
+      <p style={{ color: colors.muted, marginTop: 0 }}>Nothing to do here — head to Review to fill the form.</p>
       <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={noop} disabled={props.submitting} />
     </section>
   );
@@ -345,11 +347,11 @@ export function Step2Photo(props: {
   return (
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Snap a photo of a printout</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>Local OCR. The original photo is uploaded once with the draft and kept with the recipe so OCR can be re-run.</p>
-      <p style={{ fontSize: 12, color: "#6b655c", fontStyle: "italic" }}>📷 original photo retained with the recipe</p>
+      <p style={{ color: colors.muted, marginTop: 0 }}>Local OCR. The original photo is uploaded once with the draft and kept with the recipe so OCR can be re-run.</p>
+      <p style={{ fontSize: 12, color: colors.muted, fontStyle: "italic" }}>📷 original photo retained with the recipe</p>
       {stream ? (
         <div>
-          <video ref={videoRef} muted playsInline style={{ width: "100%", borderRadius: 12, background: "#000" }} />
+          <video ref={videoRef} muted playsInline style={{ width: "100%", borderRadius: 12, background: colors.ink }} />
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button type="button" onClick={camera.snapFromCamera} style={primaryBtn} disabled={ocrInFlight}>
               Capture
@@ -364,12 +366,12 @@ export function Step2Photo(props: {
           <button type="button" onClick={camera.startCamera} style={entryBtnStyle}>
             <span style={{ fontSize: 22 }}>📷</span>
             <strong>Use camera</strong>
-            <span style={{ color: "#6b655c", fontSize: 12 }}>Photo is read locally now and kept with the saved recipe</span>
+            <span style={{ color: colors.muted, fontSize: 12 }}>Photo is read locally now and kept with the saved recipe</span>
           </button>
           <label style={entryBtnStyle}>
             <span style={{ fontSize: 22 }}>🖼️</span>
             <strong>Or pick an image file</strong>
-            <span style={{ color: "#6b655c", fontSize: 12 }}>File is read locally and uploaded once with the draft</span>
+            <span style={{ color: colors.muted, fontSize: 12 }}>File is read locally and uploaded once with the draft</span>
             <input
               type="file"
               accept="image/*"
@@ -380,9 +382,9 @@ export function Step2Photo(props: {
           </label>
         </div>
       )}
-      {streamError ? <p style={{ color: "#a26800", fontSize: 13 }}>{streamError}</p> : null}
-      {props.error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{props.error}</p> : null}
-      {ocrInFlight ? <p style={{ color: "#6b655c", fontSize: 13 }}>Reading the page…</p> : null}
+      {streamError ? <p style={{ color: colors.warnInk, fontSize: 13 }}>{streamError}</p> : null}
+      {props.error ? <p style={{ color: colors.danger, fontSize: 13 }}>{props.error}</p> : null}
+      {ocrInFlight ? <p style={{ color: colors.muted, fontSize: 13 }}>Reading the page…</p> : null}
       <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={noop} disabled />
     </section>
   );
@@ -400,7 +402,7 @@ function Nav({
   disabled?: boolean;
 }) {
   return (
-    <div style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", bottom: 0, background: "#fff", padding: "12px 0", borderTop: "1px solid #e3ddd2" }}>
+    <div className="add-sticky-bar" style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", background: colors.surface, padding: "12px 0", borderTop: `1px solid ${colors.line}` }}>
       <button type="button" onClick={onBack} style={ghostBtn}>Back</button>
       <button type="button" onClick={onPrimary} style={{ ...primaryBtn, marginLeft: "auto" }} disabled={disabled}>
         {primaryLabel}
@@ -421,10 +423,10 @@ export function Step3Review(props: {
   return (
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Review the draft</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>Badges flag what we couldn't trust. Fix what needs fixing, then save.</p>
+      <p style={{ color: colors.muted, marginTop: 0 }}>Badges flag what we couldn't trust. Fix what needs fixing, then save.</p>
       <ReviewEditor draft={props.draft} setDraft={props.setDraft} reOcr={props.onReOcr} />
-      {props.error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{props.error}</p> : null}
-      <div style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", bottom: 0, background: "#fff", padding: "12px 0", borderTop: "1px solid #e3ddd2" }}>
+      {props.error ? <p style={{ color: colors.danger, fontSize: 13 }}>{props.error}</p> : null}
+      <div className="add-sticky-bar" style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", background: colors.surface, padding: "12px 0", borderTop: `1px solid ${colors.line}` }}>
         <button type="button" onClick={props.onBack} style={ghostBtn}>Back</button>
         <button
           type="button"
@@ -446,7 +448,7 @@ export function Step4Saved(props: { recipeId: number | null; count: number; onAd
         ✓
       </div>
       <h2 style={{ margin: "0 0 4px" }}>Draft saved</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>Your draft is in the review queue. {props.count} fields captured.</p>
+      <p style={{ color: colors.muted, marginTop: 0 }}>Your draft is in the review queue. {props.count} fields captured.</p>
       <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 20 }}>
         <button type="button" onClick={props.onAddAnother} style={ghostBtn}>Add another</button>
         {props.recipeId !== null ? (
@@ -471,11 +473,11 @@ const BULK_STATUS_COLORS: Record<
   BulkFileStatus,
   { color: string; background: string }
 > = {
-  queued: { color: "#6b655c", background: "#efebe3" },
-  ocr: { color: "#8a5a00", background: "#fdf3dd" },
-  saving: { color: "#8a5a00", background: "#fdf3dd" },
-  done: { color: "#2f7a3e", background: "#e1f1e3" },
-  error: { color: "#9a3030", background: "#f7e3e1" },
+  queued: { color: colors.muted, background: colors.surfaceMuted },
+  ocr: { color: colors.warnInk, background: colors.warnBg },
+  saving: { color: colors.warnInk, background: colors.warnBg },
+  done: { color: colors.readyInk, background: colors.readyBg },
+  error: { color: colors.danger, background: colors.dangerBg },
 };
 
 /**
@@ -509,7 +511,7 @@ export function Step2Bulk(props: {
   return (
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Import a batch of photos</h2>
-      <p style={{ color: "#6b655c", marginTop: 0 }}>
+      <p style={{ color: colors.muted, marginTop: 0 }}>
         Up to {MAX_BULK_FILES} files at once. Each one is read locally and saved
         as its own recipe — a scanned PDF becomes one recipe with all its pages.
         There is no per-recipe review, so check the titles in
@@ -525,7 +527,7 @@ export function Step2Bulk(props: {
                 ? `${selection.length} file${selection.length === 1 ? "" : "s"} selected`
                 : "Pick images or PDFs"}
             </strong>
-            <span style={{ color: "#6b655c", fontSize: 12 }}>
+            <span style={{ color: colors.muted, fontSize: 12 }}>
               Images and PDFs up to {MAX_SCAN_UPLOAD_MB}MB each · {MAX_BULK_FILES} per batch
             </span>
             <input
@@ -549,8 +551,8 @@ export function Step2Bulk(props: {
                     <span
                       style={{
                         ...bulkChipStyle,
-                        color: "#6b655c",
-                        background: "#efebe3",
+                        color: colors.muted,
+                        background: colors.surfaceMuted,
                       }}
                     >
                       {formatFileSize(file.size)}
@@ -575,7 +577,7 @@ export function Step2Bulk(props: {
           {props.rejected.map((file, index) => (
             <li
               key={`${file.name}:${index}`}
-              style={{ ...bulkRowStyle, color: "#a26800", fontSize: 13 }}
+              style={{ ...bulkRowStyle, color: colors.warnInk, fontSize: 13 }}
             >
               <span style={bulkNameStyle}>{file.name}</span>
               <span>{file.message}</span>
@@ -586,7 +588,7 @@ export function Step2Bulk(props: {
 
       {props.states.length > 0 ? (
         <>
-          <p style={{ fontSize: 12, color: "#6b655c", margin: "14px 0 6px" }}>
+          <p style={{ fontSize: 12, color: colors.muted, margin: "14px 0 6px" }}>
             {props.running
               ? `Working… ${finished} of ${total} finished`
               : props.summary
@@ -600,7 +602,7 @@ export function Step2Bulk(props: {
                 {state.status === "done" && state.recipeId !== undefined ? (
                   <Link
                     to={`/recipes/${state.recipeId}/review`}
-                    style={{ fontSize: 12, color: "#b04a2f" }}
+                    style={{ fontSize: 12, color: colors.accent }}
                   >
                     open #{state.recipeId}
                   </Link>
@@ -616,7 +618,7 @@ export function Step2Bulk(props: {
                 )}
                 {state.error ? (
                   <span
-                    style={{ flexBasis: "100%", color: "#9a3030", fontSize: 12 }}
+                      style={{ flexBasis: "100%", color: colors.danger, fontSize: 12 }}
                   >
                     {state.error}
                   </span>
@@ -632,9 +634,9 @@ export function Step2Bulk(props: {
           style={{
             marginTop: 16,
             padding: "12px 14px",
-            border: "1px solid #e3ddd2",
+            border: `1px solid ${colors.line}`,
             borderRadius: 12,
-            background: "#fbf9f5",
+            background: colors.surfaceMuted,
           }}
         >
           <strong style={{ display: "block", marginBottom: 6 }}>
@@ -649,7 +651,7 @@ export function Step2Bulk(props: {
                   ) : (
                     <Link
                       to={`/recipes/${saved.recipeId}/review`}
-                      style={{ color: "#b04a2f" }}
+                      style={{ color: colors.accent }}
                     >
                       {saved.name}
                     </Link>
@@ -664,7 +666,7 @@ export function Step2Bulk(props: {
                 margin: 0,
                 paddingLeft: 18,
                 fontSize: 12,
-                color: "#9a3030",
+                color: colors.danger,
               }}
             >
               {props.summary.failures.map((failure, index) => (
@@ -686,7 +688,7 @@ export function Step2Bulk(props: {
         </div>
       ) : null}
 
-      <div style={stickyBarStyle}>
+      <div className="add-sticky-bar" style={stickyBarStyle}>
         <button
           type="button"
           onClick={props.onBack}
@@ -700,7 +702,7 @@ export function Step2Bulk(props: {
             marginLeft: "auto",
             alignSelf: "center",
             fontSize: 12,
-            color: "#6b655c",
+            color: colors.muted,
           }}
         >
           {props.running ? "Saving as it goes…" : null}
@@ -714,7 +716,7 @@ const bulkListStyle: React.CSSProperties = {
   listStyle: "none",
   margin: "10px 0 0",
   padding: 0,
-  border: "1px solid #e3ddd2",
+  border: `1px solid ${colors.line}`,
   borderRadius: 12,
   overflow: "hidden",
 };
@@ -725,7 +727,7 @@ const bulkRowStyle: React.CSSProperties = {
   gap: 8,
   flexWrap: "wrap",
   padding: "8px 12px",
-  borderBottom: "1px solid #f0ece3",
+  borderBottom: `1px solid ${colors.surfaceMuted}`,
   fontSize: 13,
 };
 
@@ -749,16 +751,15 @@ const stickyBarStyle: React.CSSProperties = {
   gap: 10,
   marginTop: 18,
   position: "sticky",
-  bottom: 0,
-  background: "#fff",
+  background: colors.surface,
   padding: "12px 0",
-  borderTop: "1px solid #e3ddd2",
+  borderTop: `1px solid ${colors.line}`,
 };
 
 const fieldLabelStyle: React.CSSProperties = {
   display: "block",
   fontSize: 12,
-  color: "#6b655c",
+  color: colors.muted,
   textTransform: "uppercase",
   letterSpacing: "0.05em",
 };

@@ -46,6 +46,13 @@ import {
 } from "../lib/cook-route-flow";
 import { useScreenWakeLock } from "../lib/wake-lock";
 import { requireAuth } from "../lib/auth.server";
+import {
+  cardStyle as themeCardStyle,
+  colors,
+  fonts,
+  primaryBtn,
+  radii,
+} from "../lib/theme";
 
 // Applies the stored session before the first paint on the client, while still
 // giving the server render a clean (empty) session — restoring in a useState
@@ -263,7 +270,8 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
 
   return (
     <main style={shellStyle}>
-      <header style={headerStyle}>
+      <style>{`.cook-header { top: 64px; } @media (max-width: 720px) { .cook-header { top: 56px; } }`}</style>
+      <header className="cook-header" style={headerStyle}>
         <div style={headerRowStyle}>
           <div style={{ minWidth: 0 }}>
             <p style={eyebrowStyle}>Cook mode</p>
@@ -317,8 +325,8 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
             aria-pressed={wake.on}
             style={{
               ...chipBtnStyle,
-              borderColor: wake.on ? "#2f7a3e" : "#c9c1b1",
-              color: wake.on ? "#2f7a3e" : "inherit",
+               borderColor: wake.on ? colors.readyInk : colors.lineStrong,
+               color: wake.on ? colors.readyInk : "inherit",
             }}
           >
             {wake.on ? "Screen staying awake ✓" : "Keep screen awake"}
@@ -361,7 +369,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
             aria-valuenow={checkedCount}
             style={{ ...trackStyle, height: 5, marginTop: 6 }}
           >
-            <div style={{ ...fillStyle, width: `${ingredientProgress}%`, background: "#2f7a3e" }} />
+             <div style={{ ...fillStyle, width: `${ingredientProgress}%`, background: colors.readyInk }} />
           </div>
           {ingredients.length === 0 ? (
             <p style={mutedStyle}>No ingredients listed for this recipe.</p>
@@ -465,11 +473,11 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
 /* ------------------------------- styles ------------------------------- */
 /* Inline objects, matching the idiom used by home and review. */
 
-const muted = "#6b655c";
-const brand = "#b04a2f";
+const muted = colors.muted;
+const brand = colors.accent;
 
 const shellStyle: React.CSSProperties = {
-  fontFamily: "system-ui, sans-serif",
+  fontFamily: fonts.body,
   maxWidth: 760,
   margin: "0 auto",
   padding: "0 0 6rem",
@@ -477,11 +485,10 @@ const shellStyle: React.CSSProperties = {
 
 const headerStyle: React.CSSProperties = {
   position: "sticky",
-  top: 0,
   zIndex: 10,
-  background: "rgba(253, 252, 248, 0.96)",
+  background: `rgba(253, 252, 248, 0.96)`,
   backdropFilter: "blur(6px)",
-  borderBottom: "1px solid #e3ddd2",
+  borderBottom: `1px solid ${colors.line}`,
   padding: "12px 16px 10px",
 };
 
@@ -503,7 +510,7 @@ const eyebrowStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: "1.05rem",
+  font: `700 1.2rem ${fonts.display}`,
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -531,7 +538,7 @@ const trackStyle: React.CSSProperties = {
   height: 6,
   marginTop: 8,
   borderRadius: 999,
-  background: "#e8e1d5",
+  background: colors.surfaceMuted,
   overflow: "hidden",
 };
 
@@ -550,8 +557,8 @@ const toggleRowStyle: React.CSSProperties = {
 
 const chipBtnStyle: React.CSSProperties = {
   appearance: "none",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
+  border: `1px solid ${colors.lineStrong}`,
+  background: colors.surface,
   color: "inherit",
   borderRadius: 999,
   padding: "9px 14px",
@@ -570,9 +577,9 @@ const statusStyle: React.CSSProperties = {
 const bannerStyle: React.CSSProperties = {
   margin: "14px 16px 0",
   padding: "12px 14px",
-  border: "1px solid #e0c9b8",
-  borderRadius: 14,
-  background: "#fdf3ec",
+  border: `1px solid ${colors.line}`,
+  borderRadius: radii.medium,
+  background: colors.accentSoft,
 };
 
 const bannerHeadStyle: React.CSSProperties = {
@@ -585,7 +592,7 @@ const bannerTitleStyle: React.CSSProperties = {
   margin: 0,
   fontSize: 14,
   fontWeight: 700,
-  color: "#211d18",
+  color: colors.ink,
 };
 
 const bannerMetaStyle: React.CSSProperties = {
@@ -625,9 +632,8 @@ const primaryChipStyle: React.CSSProperties = {
 const cardStyle: React.CSSProperties = {
   margin: "14px 16px 0",
   padding: "12px 14px",
-  border: "1px solid #e3ddd2",
-  borderRadius: 14,
-  background: "#fff",
+  ...themeCardStyle,
+  borderRadius: radii.medium,
 };
 
 const sectionHeadStyle: React.CSSProperties = {
@@ -679,7 +685,7 @@ const stepListStyle: React.CSSProperties = {
 const stepCardStyle: React.CSSProperties = {
   padding: "16px 18px",
   borderRadius: 18,
-  border: "1px solid #e3ddd2",
+  border: `1px solid ${colors.line}`,
   background: "rgba(255, 255, 255, 0.55)",
   cursor: "pointer",
 };
@@ -688,7 +694,7 @@ const currentCardStyle: React.CSSProperties = {
   padding: "16px 18px",
   borderRadius: 18,
   border: `2px solid ${brand}`,
-  background: "#fff",
+  background: colors.surface,
   boxShadow: "0 8px 22px rgba(176, 74, 47, 0.12)",
   cursor: "pointer",
 };
@@ -713,8 +719,8 @@ const badgeBase: React.CSSProperties = {
 
 const badgeStyle: React.CSSProperties = {
   ...badgeBase,
-  background: "#efe9df",
-  color: "#3a332b",
+  background: colors.surfaceMuted,
+  color: colors.ink,
 };
 
 const currentBadgeStyle: React.CSSProperties = {
@@ -727,7 +733,7 @@ const stepTextStyle: React.CSSProperties = {
   margin: 0,
   fontSize: "1rem",
   lineHeight: 1.5,
-  color: "#4a4238",
+  color: colors.ink,
 };
 
 const currentStepTextStyle: React.CSSProperties = {
@@ -735,7 +741,7 @@ const currentStepTextStyle: React.CSSProperties = {
   fontSize: "1.18rem",
   lineHeight: 1.5,
   fontWeight: 600,
-  color: "#211d18",
+  color: colors.ink,
 };
 
 const currentHintStyle: React.CSSProperties = {
@@ -748,14 +754,8 @@ const currentHintStyle: React.CSSProperties = {
 };
 
 const primaryLinkStyle: React.CSSProperties = {
-  display: "inline-block",
-  padding: "12px 18px",
-  background: brand,
-  color: "#fff",
-  borderRadius: 999,
+  ...primaryBtn,
   textDecoration: "none",
-  fontWeight: 600,
-  fontSize: 15,
 };
 
 const footnoteStyle: React.CSSProperties = {

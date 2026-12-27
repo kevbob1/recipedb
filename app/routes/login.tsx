@@ -20,6 +20,15 @@ import {
   buildSessionCookie,
   verifyPassword,
 } from "../lib/auth.server";
+import {
+  cardStyle,
+  colors,
+  fieldLabelStyle as themeFieldLabelStyle,
+  fonts,
+  focusRing,
+  inputStyle as themeInputStyle,
+  primaryBtn as themePrimaryBtn,
+} from "../lib/theme";
 
 type LoginError = {
   ok: false;
@@ -99,17 +108,22 @@ export default function LoginRoute() {
   return (
     <main
       style={{
-        maxWidth: 380,
-        margin: "10vh auto",
-        padding: "1.5rem 1.25rem",
-        fontFamily: "system-ui, sans-serif",
+        display: "grid",
+        minHeight: "100dvh",
+        placeItems: "center",
+        padding: "24px 16px",
+        fontFamily: fonts.body,
       }}
     >
-      <h1 style={{ margin: "0 0 0.25rem", fontSize: "1.5rem" }}>recipedb</h1>
-      <p style={{ color: "#6b655c", margin: "0 0 1.25rem" }}>
-        Enter the family password to continue.
-      </p>
-      <Form method="post" style={{ display: "grid", gap: 12 }}>
+      <section style={{ ...cardStyle, width: "100%", maxWidth: 420, padding: 28, boxShadow: "0 14px 40px rgba(31, 29, 26, 0.06)" }}>
+        <p style={{ margin: "0 0 8px", color: colors.accent, font: `700 13px ${fonts.body}`, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+          RecipeDB
+        </p>
+        <h1 style={{ margin: "0 0 8px", color: colors.ink, font: `700 32px/1.1 ${fonts.display}`, letterSpacing: "-0.03em" }}>Welcome back</h1>
+        <p style={{ color: colors.muted, margin: "0 0 22px" }}>
+          Enter the family password to continue.
+        </p>
+        <Form method="post" style={{ display: "grid", gap: 12 }}>
         <input type="hidden" name="next" value={next} />
         <label style={fieldLabelStyle}>
           Password
@@ -129,8 +143,8 @@ export default function LoginRoute() {
             style={{
               color:
                 actionData.error === "auth-not-configured"
-                  ? "#9a3030"
-                  : "#a26800",
+                  ? colors.danger
+                  : colors.warnInk,
               fontSize: 13,
               margin: 0,
             }}
@@ -139,14 +153,15 @@ export default function LoginRoute() {
           </p>
         ) : null}
       </Form>
-      <p style={{ color: "#8a8472", fontSize: 12, marginTop: 24 }}>
+        <p style={{ color: colors.faint, fontSize: 12, lineHeight: 1.5, marginTop: 22 }}>
         Signed in sessions last 30 days. To change the password, generate
         a new argon2id hash and update <code>FAMILY_PASSWORD_HASH</code>{" "}
         on the server, then restart.
       </p>
-      <p style={{ marginTop: 24, fontSize: 12 }}>
-        <Link to="/health" style={{ color: "#8a8472" }}>health</Link>
-      </p>
+        <p style={{ marginTop: 22, fontSize: 12 }}>
+          <Link to="/health" style={{ color: colors.muted }}>health</Link>
+        </p>
+      </section>
     </main>
   );
 }
@@ -164,32 +179,23 @@ function safeNext(raw: string): string {
 }
 
 const fieldLabelStyle: React.CSSProperties = {
+  ...themeFieldLabelStyle,
   display: "grid",
-  gap: 4,
-  fontSize: 12,
-  color: "#6b655c",
+  gap: 6,
   textTransform: "uppercase",
   letterSpacing: "0.05em",
 };
 
 const inputStyle: React.CSSProperties = {
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  borderRadius: 10,
-  padding: "10px 12px",
-  font: "inherit",
-  color: "inherit",
+  ...themeInputStyle,
+  font: `15px ${fonts.body}`,
   textTransform: "none",
   letterSpacing: "normal",
+  outline: "none",
+  boxShadow: focusRing,
 };
 
 const primaryBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #b04a2f",
-  background: "#b04a2f",
-  color: "#fff",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
+  ...themePrimaryBtn,
+  width: "100%",
 };
