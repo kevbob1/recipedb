@@ -394,7 +394,7 @@ function CookNowFilter(props: {
   };
 
   return (
-    <section aria-label="What can I cook" style={cookNowStyle}>
+    <section id="cook-now" aria-label="What can I cook" style={cookNowStyle}>
       <span style={cookNowLabelStyle}>What can I cook?</span>
       <div style={chipInputRowStyle}>
         <input
