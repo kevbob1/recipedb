@@ -371,6 +371,13 @@ describe("diffDrafts", () => {
       { kind: "ingredient", action: "modify", beforeIndex: 0, afterIndex: 0 },
     ]);
   });
+
+  it("pairs unchanged ingredients by normalized text at their current position", () => {
+    const same = ingredient("1 cup flour");
+    expect(diffDrafts(draft({ ingredients: [same] }), draft({ ingredients: [same] }))).toEqual(
+      [],
+    );
+  });
 });
 
 describe("pageTextChanges", () => {

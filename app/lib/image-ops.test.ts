@@ -281,4 +281,18 @@ describe("preprocessPixels", () => {
     expect(result).toBe(img);
     expect([...img.data]).toEqual(original);
   });
+
+  it("applies normalization and adaptive threshold when selected", () => {
+    const img = makeImage(5, 5, (x, y) => {
+      const value = x === 2 || y === 2 ? 80 : 180;
+      return [value, value, value];
+    });
+    const result = preprocessPixels(img, {
+      ...DEFAULT_OCR_PREPROCESS,
+      normalize: 1,
+      threshold: "adaptive",
+    });
+    expect(result).toBe(img);
+    expect(new Set([img.data[0], img.data[2 * 4]])).toEqual(new Set([0, 255]));
+  });
 });

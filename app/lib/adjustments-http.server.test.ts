@@ -39,4 +39,15 @@ describe("adjustments HTTP adapters", () => {
     expect(exported.status).toBe(200);
     expect(await exported.json()).toEqual([]);
   });
+
+  it("rejects fractional and nonnumeric pagination values", async () => {
+    for (const url of [
+      new URL("http://x/api?limit=1.5"),
+      new URL("http://x/api?offset=nope"),
+    ]) {
+      const response = listRecipeSummaries(url);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid-pagination" });
+    }
+  });
 });

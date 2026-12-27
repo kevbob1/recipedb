@@ -130,6 +130,9 @@ describe("verifyPassword", () => {
   it("returns false (and does not throw) for a structurally bad hash", async () => {
     process.env.FAMILY_PASSWORD_HASH = "not-an-argon2-phc-string";
     expect(await verifyPassword(PASSWORD)).toBe(false);
+    await expect(verifyPassword(PASSWORD, { strict: true })).rejects.toThrow(
+      /not a valid argon2 PHC string/,
+    );
   });
 });
 
