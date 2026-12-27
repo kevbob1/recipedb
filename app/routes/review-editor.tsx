@@ -60,6 +60,15 @@ import {
   titleChangeHandler,
   yieldChangeHandler,
 } from "../lib/review-editor-flow";
+import {
+  cardStyle,
+  colors,
+  fieldLabelStyle,
+  fonts,
+  ghostBtn as themeGhostBtn,
+  inputStyle as themeInputStyle,
+  primaryBtn as themePrimaryBtn,
+} from "../lib/theme";
 
 export function ReviewEditor({
   draft,
@@ -81,7 +90,7 @@ export function ReviewEditor({
   );
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div style={{ display: "grid", gap: 18 }}>
       <style>{`
         @media (prefers-reduced-motion: reduce) {
           [data-sortable-row] { transition-duration: 0s !important; }
@@ -219,17 +228,17 @@ export function OcrSourcePanel({
   onDiscard: () => void;
 }) {
   return (
-    <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
+      <div style={{ ...cardStyle, padding: "14px 16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <strong style={{ fontSize: 13 }}>OCR source</strong>
+        <strong style={{ font: `700 15px ${fonts.display}` }}>OCR source</strong>
         <button type="button" onClick={onRun} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }} disabled={ocr.status === "running"}>
           {ocr.status === "running" ? "Re-reading…" : "Re-run OCR"}
         </button>
       </div>
-      <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 0" }}>
+      <p style={{ color: colors.muted, fontSize: 12, margin: "6px 0 0" }}>
         The stored capture is re-read with the current settings. Nothing changes until you approve it.
       </p>
-      {ocr.status === "failed" ? <p style={{ color: "#9a3030", fontSize: 12, margin: "6px 0 0" }}>{ocr.message}</p> : null}
+      {ocr.status === "failed" ? <p style={{ color: colors.danger, fontSize: 12, margin: "6px 0 0" }}>{ocr.message}</p> : null}
       {ocr.status === "preview" ? (
         <div style={{ marginTop: 8 }}>
           <pre style={{ background: "#1f1d1a", color: "#f6f4ee", padding: 12, borderRadius: 10, fontSize: 12, whiteSpace: "pre-wrap", overflowX: "auto", maxHeight: 240 }}>
@@ -264,19 +273,19 @@ function PageReviewEditor({
 }) {
   const pages = draft.pages ?? [];
   return (
-    <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
+    <div style={{ ...cardStyle, padding: "14px 16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <strong style={{ fontSize: 13 }}>Scanned pages</strong>
+        <strong style={{ font: `700 15px ${fonts.display}` }}>Scanned pages</strong>
         <button type="button" onClick={reparseFieldsHandler(draft, setDraft)} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }}>
           Re-parse fields from page text
         </button>
       </div>
-      <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 0" }}>
+      <p style={{ color: colors.muted, fontSize: 12, margin: "6px 0 0" }}>
         Edit what the OCR read per page. Fields only change when you re-parse them.
       </p>
       {pages.map((page) => (
         <div key={page.pageNo} style={{ marginTop: 10 }}>
-          <div style={{ fontSize: 12, color: "#6b655c", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <div style={{ ...fieldLabelStyle, fontSize: 11, letterSpacing: "0.08em" }}>
             Page {page.pageNo}
           </div>
           <textarea
@@ -301,8 +310,8 @@ function FieldLabel({
   children?: React.ReactNode;
 }) {
   return (
-    <label style={{ display: "block" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#6b655c", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
+    <label style={{ display: "block", marginTop: 4 }}>
+      <div style={{ ...fieldLabelStyle, display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, letterSpacing: "0.08em" }}>
         <span>{label}</span>
         {badge}
       </div>
@@ -318,13 +327,13 @@ function badge(level: "ok" | "warn" | "bad"): React.ReactNode {
 }
 
 function BadgeOk({ text }: { text: string }) {
-  return <span style={badgeStyle("#2f7a3e", "#e1f1e3")}>{text}</span>;
+  return <span style={badgeStyle(colors.readyInk, colors.readyBg)}>{text}</span>;
 }
 function BadgeWarn({ text }: { text: string }) {
-  return <span style={badgeStyle("#a26800", "#fbecd0")}>{text}</span>;
+  return <span style={badgeStyle(colors.warnInk, colors.warnBg)}>{text}</span>;
 }
 function BadgeBad({ text }: { text: string }) {
-  return <span style={badgeStyle("#9a3030", "#f5dada")}>{text}</span>;
+  return <span style={badgeStyle(colors.danger, colors.dangerBg)}>{text}</span>;
 }
 function badgeStyle(color: string, bg: string): React.CSSProperties {
   return {
@@ -405,7 +414,7 @@ export function ScaledIngredientList({
   const presetActive = MULTIPLIER_PRESETS.some((f) => f === factor);
 
   return (
-    <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
+    <div style={{ ...cardStyle, padding: "14px 16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13 }}>Scaled view</strong>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -424,9 +433,9 @@ export function ScaledIngredientList({
                   ...ghostBtn,
                   padding: "4px 10px",
                   fontSize: 12,
-                  background: system === option ? "#f6e1d8" : "#fff",
-                  borderColor: system === option ? "#b04a2f" : "#c9c1b1",
-                  color: system === option ? "#b04a2f" : "inherit",
+                  background: system === option ? colors.accentSoft : colors.surface,
+                  borderColor: system === option ? colors.accent : colors.lineStrong,
+                  color: system === option ? colors.accentDark : colors.ink,
                 }}
               >
                 {option === "us" ? "US" : "metric"}
@@ -443,9 +452,9 @@ export function ScaledIngredientList({
                 ...ghostBtn,
                 padding: "4px 10px",
                 fontSize: 12,
-                background: factor === f ? "#f6e1d8" : "#fff",
-                borderColor: factor === f ? "#b04a2f" : "#c9c1b1",
-                color: factor === f ? "#b04a2f" : "inherit",
+                background: factor === f ? colors.accentSoft : colors.surface,
+                borderColor: factor === f ? colors.accent : colors.lineStrong,
+                color: factor === f ? colors.accentDark : colors.ink,
               }}
             >
               {multiplierLabel(f)}
@@ -461,11 +470,11 @@ export function ScaledIngredientList({
           />
         </div>
       </div>
-      <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 8px" }}>
+      <p style={{ color: colors.muted, fontSize: 12, margin: "6px 0 8px" }}>
         Display only — showed at {multiplierLabel(factor)}; the saved quantity never changes.
       </p>
       {ingredients.length === 0 ? (
-        <p style={{ color: "#6b655c", fontSize: 13 }}>Nothing to scale yet.</p>
+        <p style={{ color: colors.muted, fontSize: 13 }}>Nothing to scale yet.</p>
       ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {display(ingredients, factor, system).map((row, i) => (
@@ -741,51 +750,27 @@ function SortableRow({
 }
 
 export const inputStyle: React.CSSProperties = {
-  width: "100%",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  borderRadius: 10,
-  padding: "10px 12px",
-  font: "inherit",
-  color: "inherit",
+  ...themeInputStyle,
   marginTop: 4,
 };
-export const primaryBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #b04a2f",
-  background: "#b04a2f",
-  color: "#fff",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
-};
-export const ghostBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  color: "inherit",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
-};
+export const primaryBtn = themePrimaryBtn;
+export const ghostBtn = themeGhostBtn;
 const pill: React.CSSProperties = {
   display: "inline-block",
   padding: "4px 10px",
   borderRadius: 999,
-  background: "#f6e1d8",
-  color: "#b04a2f",
+  background: colors.accentSoft,
+  color: colors.accentDark,
   fontSize: 12,
   margin: "0 6px 6px 0",
 };
 const ingLineStyle: React.CSSProperties = {
-  border: "1px solid #e3ddd2",
+  border: `1px solid ${colors.line}`,
   borderRadius: 12,
   padding: "10px 12px",
   marginBottom: 8,
   display: "flex",
   flexDirection: "column",
   gap: 6,
-  background: "#fdfcf8",
+  background: colors.surface,
 };

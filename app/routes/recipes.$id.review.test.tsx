@@ -150,6 +150,12 @@ describe("/recipes/:id/review", () => {
     expect(markup).toContain("Could not save");
     expect(markup).toContain("https://example.test/recipe");
     expect(markup).toContain("page-1.webp");
+    expect(markup).toContain('role="tablist"');
+    expect(markup).toContain('aria-controls="review-editor-pane"');
+    expect(markup).toContain('aria-controls="review-pages-pane"');
+    expect(markup).toContain("Scanned pages");
+    expect(markup).toContain('class="re-editor-pane"');
+    expect(markup).toContain('class="re-rail-pane"');
   });
 
   it("omits the scan rail when pages have no image filenames", () => {

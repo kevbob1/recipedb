@@ -24,6 +24,15 @@ import { createReviewSavePayload, reviewSaveHandler } from "../lib/review-flow";
 import { createReviewDeleteHandler } from "../lib/review-delete";
 import { useSaveDraft } from "../lib/use-save-draft";
 import { requireAuth } from "../lib/auth.server";
+import {
+  colors,
+  dangerBtn,
+  fonts,
+  ghostBtn,
+  layout,
+  pageStyle,
+  primaryBtn,
+} from "../lib/theme";
 
 export function meta({ data }: Route.MetaArgs) {
   if (!data) return [{ title: "Review — recipedb" }];
@@ -45,6 +54,7 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
   const [buildSavePayload] = useState(() => createReviewSavePayload(initial));
   const [params] = useSearchParams();
   const [saved, setSaved] = useState(params.get("saved") === "1");
+  const [mobileView, setMobileView] = useState<"edit" | "pages">("edit");
   // The save seam owns the endpoint, the busy flag, and the error message.
   const {
     save: saveDraft,
@@ -89,46 +99,70 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
   );
 
   return (
-    <main style={{ maxWidth: 1120, margin: "0 auto", padding: "1.5rem 1rem 8rem", fontFamily: "system-ui, sans-serif" }}>
-      <style>{`.re-layout { display: grid; gap: 12px; }
+    <main style={{ ...pageStyle, maxWidth: layout.wide, padding: "28px 20px 8rem" }}>
+      <style>{`.re-layout { display: grid; gap: 28px; }
+.re-editor-pane, .re-rail-pane { min-width: 0; }
+.re-mobile-tabs { display: none; }
+.re-page-header { margin-bottom: 24px; }
+.re-back-link { color: ${colors.accentDark}; font-size: 13px; font-weight: 650; text-decoration: none; }
+.re-page-header h1 { margin: 8px 0 6px; color: ${colors.ink}; font: 700 2.2rem/1.1 ${fonts.display}; letter-spacing: -0.035em; }
+.re-meta, .re-source { color: ${colors.muted}; font-size: 13px; }
+.re-source { margin: 5px 0 0; }
+.re-source a { color: ${colors.accentDark}; }
+.re-saved { color: ${colors.readyInk}; background: ${colors.readyBg}; border: 1px solid #b9d9be; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.re-action-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; position: sticky; bottom: 0; z-index: 4; background: ${colors.bg}; padding: 14px 0; border-top: 1px solid ${colors.line}; }
+.re-action-link { text-decoration: none; display: inline-flex; }
 @media (min-width: 1120px) {
   .re-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
   .re-rail { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
-}`}</style>
+  .re-mobile-tabs { display: none; }
+}
+@media (max-width: 1119px) {
+  .re-mobile-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 20px; }
+  .re-mobile-tab { min-height: 44px; border: 1px solid ${colors.lineStrong}; border-radius: 999px; background: ${colors.surface}; color: ${colors.muted}; font: 600 14px ${fonts.body}; }
+  .re-mobile-tab[aria-pressed="true"] { border-color: ${colors.accent}; background: ${colors.accentSoft}; color: ${colors.accentDark}; }
+  .re-editor-pane[data-mobile-hidden="true"], .re-rail-pane[data-mobile-hidden="true"] { display: none; }
+}
+@media (max-width: 720px) {
+  .re-action-bar { bottom: 68px; flex-wrap: nowrap; overflow-x: auto; }
+}
+@media (min-width: 1120px) { .re-editor-pane, .re-rail-pane { display: block !important; } }
+`}</style>
+      <header className="re-page-header">
+        <Link className="re-back-link" to={`/recipes/${loaderData.recipeId}`}>← Back to recipe</Link>
+        <h1>Review draft #{loaderData.recipeId}</h1>
+        <div className="re-meta">
+          <strong>Draft</strong> · {need.total} fields · {need.need} need eyes
+        </div>
+        <p className="re-source">
+          Source: {draft.sourceType}
+          {draft.sourceUrl ? <> · <a href={draft.sourceUrl} target="_blank" rel="noreferrer">{draft.sourceUrl}</a></> : null}
+        </p>
+      </header>
+      {hasPageImages ? (
+        <div className="re-mobile-tabs" role="tablist" aria-label="Review panes">
+          <button className="re-mobile-tab" type="button" role="tab" aria-selected={mobileView === "edit"} aria-pressed={mobileView === "edit"} aria-controls="review-editor-pane" onClick={setMobileView.bind(null, "edit")}>Edit</button>
+          <button className="re-mobile-tab" type="button" role="tab" aria-selected={mobileView === "pages"} aria-pressed={mobileView === "pages"} aria-controls="review-pages-pane" onClick={setMobileView.bind(null, "pages")}>Scanned pages</button>
+        </div>
+      ) : null}
       <div className="re-layout">
-        <div>
-          <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-            <h1 style={{ margin: 0, fontSize: "1.25rem" }}>Review draft #{loaderData.recipeId}</h1>
-            <span style={{ fontSize: "0.8rem", color: "#6b655c" }}>
-              <strong>Draft</strong> · {need.total} fields · {need.need} need eyes
-            </span>
-          </header>
-          <p style={{ color: "#6b655c", fontSize: 13, marginTop: 4 }}>
-            Source: {draft.sourceType}
-            {draft.sourceUrl ? <> · <a href={draft.sourceUrl} target="_blank" rel="noreferrer">{draft.sourceUrl}</a></> : null}
-          </p>
+        <div id="review-editor-pane" className="re-editor-pane" data-mobile-hidden={hasPageImages && mobileView === "pages" ? "true" : undefined}>
           {saved ? (
             <p
               role="status"
-              style={{
-                color: "#2f7a3e",
-                background: "#eef6ef",
-                border: "1px solid #b9d9be",
-                borderRadius: 6,
-                padding: "8px 10px",
-                fontSize: 13,
-              }}
+              className="re-saved"
             >
               Saved — your changes are now the stored recipe.
             </p>
           ) : null}
           <ReviewEditor draft={draft} setDraft={setDraft} reOcr={reOcr} />
-          {error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{error}</p> : null}
-          <div style={{ display: "flex", gap: 10, marginTop: 18, position: "sticky", bottom: 0, background: "#fff", padding: "12px 0", borderTop: "1px solid #e3ddd2" }}>
-            <Link to="/add" style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}>+ Add another</Link>
+          {error ? <p style={{ color: colors.danger, fontSize: 13 }}>{error}</p> : null}
+          <div className="re-action-bar">
+            <Link className="re-action-link" to="/add" style={ghostBtn}>+ Add another</Link>
             <Link
+              className="re-action-link"
               to={`/recipes/${loaderData.recipeId}/cook`}
-              style={{ ...ghostBtn, textDecoration: "none", display: "inline-block" }}
+              style={ghostBtn}
             >
               Cook this →
             </Link>
@@ -140,39 +174,12 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
             </button>
           </div>
         </div>
-        {pages && hasPageImages ? <ScanRail pages={pages} /> : null}
+        {pages && hasPageImages ? (
+          <div id="review-pages-pane" className="re-rail-pane" data-mobile-hidden={mobileView === "edit" ? "true" : undefined}>
+            <ScanRail pages={pages} />
+          </div>
+        ) : null}
       </div>
     </main>
   );
 }
-
-const primaryBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #b04a2f",
-  background: "#b04a2f",
-  color: "#fff",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
-};
-const ghostBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #c9c1b1",
-  background: "#fff",
-  color: "inherit",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
-};
-const dangerBtn: React.CSSProperties = {
-  appearance: "none",
-  border: "1px solid #9a3030",
-  background: "#fff",
-  color: "#9a3030",
-  borderRadius: 999,
-  padding: "10px 18px",
-  font: "inherit",
-  cursor: "pointer",
-};
