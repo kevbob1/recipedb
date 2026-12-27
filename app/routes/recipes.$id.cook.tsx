@@ -26,15 +26,24 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { Route } from "./+types/recipes.$id.cook";
 import { loadRecipeForRoute } from "../lib/recipe-read.server";
+import { describeSavedAge, type CookSavedState } from "../lib/cook-resume";
 import {
-  cookStorageKey,
-  cookTabKey,
-  describeSavedAge,
-  parseCookState,
-  serializeCookState,
-  type CookRecipeId,
-  type CookSavedState,
-} from "../lib/cook-resume";
+  clampStepIndex,
+  cookDerivations,
+  createCookHandlers,
+  createIngredientToggles,
+  createStepCardHandlers,
+  createStepRefAttachers,
+  createToggleIngredients,
+  markTabAliveEffect,
+  persistCookEffect,
+  restoreCookEffect,
+  stepObserverEffect,
+  wakeToggleHandler,
+  windowCookDevice,
+  type CookDeviceAdapter,
+  type CreateStepObserver,
+} from "../lib/cook-route-flow";
 import { useScreenWakeLock } from "../lib/wake-lock";
 import { requireAuth } from "../lib/auth.server";
 
@@ -44,47 +53,18 @@ import { requireAuth } from "../lib/auth.server";
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-function readSavedState(recipeId: CookRecipeId): CookSavedState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return parseCookState(window.localStorage.getItem(cookStorageKey(recipeId)));
-  } catch {
-    // Storage disabled or the payload throws on access — cook without resume.
-    return null;
-  }
-}
+// Device adapter over window, built once per environment: null during SSR,
+// where none of the effects below can run anyway. Every storage failure is
+// caught inside app/lib/cook-route-flow.ts, so cook mode degrades to
+// "cannot resume" instead of breaking.
+const cookDevice: CookDeviceAdapter | null =
+  typeof window === "undefined" ? null : windowCookDevice(window);
 
-function readTabAlive(recipeId: CookRecipeId): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.sessionStorage.getItem(cookTabKey(recipeId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markTabAlive(recipeId: CookRecipeId): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(cookTabKey(recipeId), "1");
-  } catch {
-    // ignore
-  }
-}
-
-function clearSavedState(recipeId: CookRecipeId): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(cookStorageKey(recipeId));
-  } catch {
-    // ignore
-  }
-  try {
-    window.sessionStorage.removeItem(cookTabKey(recipeId));
-  } catch {
-    // ignore
-  }
-}
+// Null where the environment has no IntersectionObserver (SSR, old browsers).
+const createStepObserverForEnv: CreateStepObserver | null =
+  typeof IntersectionObserver === "undefined"
+    ? null
+    : (callback, options) => new IntersectionObserver(callback, options);
 
 export function meta({ data }: Route.MetaArgs) {
   if (!data) return [{ title: "Cook — recipedb" }];
@@ -100,6 +80,88 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   return { draft: result.draft, recipeId: result.recipeId };
 }
 
+/**
+ * The dismissible new-tab resume offer. Pure on its props so the banner
+ * markup is testable without a browser; CookRoute supplies the handlers.
+ */
+export function CookResumeBanner({
+  pending,
+  total,
+  resumeCheckedCount,
+  onResume,
+  onStartFresh,
+}: {
+  pending: CookSavedState;
+  total: number;
+  resumeCheckedCount: number;
+  onResume: () => void;
+  onStartFresh: () => void;
+}) {
+  return (
+    <section aria-label="Resume saved cook session" style={bannerStyle}>
+      <div style={bannerHeadStyle}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <p style={bannerTitleStyle}>Resume where you left off?</p>
+          <p style={bannerMetaStyle}>
+            {total === 0
+              ? "No steps"
+              : `Step ${Math.min(pending.index + 1, total)} / ${total}`}
+            {" · "}
+            {resumeCheckedCount} ingredient
+            {resumeCheckedCount === 1 ? "" : "s"} checked · saved{" "}
+            {describeSavedAge(pending.savedAt)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onStartFresh}
+          aria-label="Dismiss resume offer and start fresh"
+          style={dismissBtnStyle}
+        >
+          ×
+        </button>
+      </div>
+      <div style={bannerActionsStyle}>
+        <button
+          type="button"
+          onClick={onResume}
+          style={primaryChipStyle}
+        >
+          Resume
+        </button>
+        <button type="button" onClick={onStartFresh} style={chipBtnStyle}>
+          Start fresh
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The wake-lock status line: the active message, the "no API here"
+ * fallback, or nothing at all. Pure on its props for the same reason as
+ * the banner — the hook state lives in CookRoute, the markup is testable.
+ */
+export function CookWakeStatus({
+  message,
+  supported,
+}: {
+  message: string | null;
+  supported: boolean | null;
+}) {
+  if (message) {
+    return <p role="status" style={statusStyle}>{message}</p>;
+  }
+  if (supported === false) {
+    return (
+      <p style={statusStyle}>
+        No wake lock in this browser — keep the screen on by hand.
+      </p>
+    );
+  }
+  return null;
+}
+
 export default function CookRoute({ loaderData }: Route.ComponentProps) {
   const { draft, recipeId } = loaderData;
   const ingredients = draft.ingredients;
@@ -109,7 +171,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
   const [rawIndex, setRawIndex] = useState(0);
   // Clamp on read: the recipe cannot change under a cook session today, but a
   // stale index must never render "Step 4 / 3".
-  const index = total === 0 ? 0 : Math.min(rawIndex, total - 1);
+  const index = clampStepIndex(rawIndex, total);
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [ingredientsOpen, setIngredientsOpen] = useState(true);
   // A fresh new tab holds saved state here until the person answers the
@@ -120,118 +182,84 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
   const wake = useScreenWakeLock();
   const stepRefs = useRef<Array<HTMLLIElement | null>>([]);
 
-  const checkedCount = ingredients.reduce(
-    (n, _ing, i) => (checked[i] ? n + 1 : n),
-    0,
-  );
-  const stepProgress = total === 0 ? 0 : ((index + 1) / total) * 100;
-  const ingredientProgress =
-    ingredients.length === 0 ? 0 : (checkedCount / ingredients.length) * 100;
-  const resumeCheckedCount = pendingResume
-    ? Object.values(pendingResume.checked).filter(Boolean).length
-    : 0;
+  const { checkedCount, stepProgress, ingredientProgress, resumeCheckedCount } =
+    cookDerivations({
+      total,
+      index,
+      ingredientCount: ingredients.length,
+      checked,
+      pendingResume,
+    });
 
   // Restore after mount, once the SSR markup has hydrated: a same-tab reload
   // applies silently and scrolls to the saved step (the observer below then
   // agrees with it); a new tab only offers to resume.
-  useIsomorphicLayoutEffect(() => {
-    const stored = readSavedState(recipeId);
-    if (stored) {
-      const boundedIndex = total === 0 ? 0 : Math.min(stored.index, total - 1);
-      if (readTabAlive(recipeId)) {
-        setChecked(stored.checked);
-        setRawIndex(boundedIndex);
-        stepRefs.current[boundedIndex]?.scrollIntoView({ block: "center" });
-      } else {
-        setPendingResume({ ...stored, index: boundedIndex });
-      }
-    }
-    setRestored(true);
-  }, [recipeId, total]);
+  useIsomorphicLayoutEffect(
+    restoreCookEffect({
+      recipeId,
+      total,
+      storage: cookDevice,
+      stepRefs,
+      setChecked,
+      setRawIndex,
+      setPendingResume,
+      setRestored,
+    }),
+    [recipeId, total],
+  );
 
   // Mark this tab as carrying a cook session only after the restore check has
   // read the flag — StrictMode re-runs layout effects, and setting it there
   // would make the second run mistake a new tab for a reload.
-  useEffect(() => {
-    markTabAlive(recipeId);
-  }, [recipeId]);
+  useEffect(markTabAliveEffect(recipeId, cookDevice), [recipeId]);
 
   // Persist on change. An empty session is not worth a key: removing it keeps
   // a dismissed banner (or "Start over") from leaving a pointless resume offer
   // on the shared tablet.
-  useEffect(() => {
-    if (!restored || pendingResume !== null) return;
-    if (typeof window === "undefined") return;
-    if (checkedCount === 0 && index === 0) {
-      try {
-        window.localStorage.removeItem(cookStorageKey(recipeId));
-      } catch {
-        // ignore
-      }
-      return;
-    }
-    try {
-      window.localStorage.setItem(
-        cookStorageKey(recipeId),
-        serializeCookState({ checked, index }),
-      );
-      markTabAlive(recipeId);
-    } catch {
-      // Storage full or disabled — cook mode still works, it just cannot resume.
-    }
-  }, [checked, checkedCount, index, pendingResume, restored, recipeId]);
+  useEffect(
+    persistCookEffect({
+      recipeId,
+      storage: cookDevice,
+      restored,
+      pendingResume,
+      checked,
+      checkedCount,
+      index,
+    }),
+    [checked, checkedCount, index, pendingResume, restored, recipeId],
+  );
 
   // Follow the scroll: whichever step card is nearest the middle band under
   // the sticky header becomes the current step. Tapping also sets the index,
   // so this only ever agrees with — never fights — the person.
-  useEffect(() => {
-    if (total === 0 || typeof IntersectionObserver === "undefined") return;
-    const nodes = stepRefs.current.filter(
-      (node): node is HTMLLIElement => node !== null,
-    );
-    if (nodes.length === 0) return;
+  useEffect(
+    stepObserverEffect({
+      total,
+      stepRefs,
+      setRawIndex,
+      createObserver: createStepObserverForEnv,
+    }),
+    [total],
+  );
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (!visible) return;
-        const next = Number((visible.target as HTMLElement).dataset.stepIndex);
-        if (Number.isInteger(next)) setRawIndex(next);
-      },
-      { rootMargin: "-38% 0px -55% 0px", threshold: 0 },
-    );
-
-    for (const node of nodes) observer.observe(node);
-    return () => observer.disconnect();
-  }, [total]);
-
-  function makeCurrent(i: number) {
-    setRawIndex(i);
-    stepRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
-  function resumeSession() {
-    if (pendingResume === null) return;
-    const bounded = total === 0 ? 0 : Math.min(pendingResume.index, total - 1);
-    setChecked(pendingResume.checked);
-    setRawIndex(bounded);
-    setPendingResume(null);
-    stepRefs.current[bounded]?.scrollIntoView({ block: "center" });
-  }
-
-  // "Start fresh" on the banner, its dismiss control, and "Start over" all
-  // land here: wipe both storage keys and the in-memory session.
-  function startFresh() {
-    clearSavedState(recipeId);
-    setChecked({});
-    setRawIndex(0);
-    setPendingResume(null);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0 });
-    }
-  }
+  const { makeCurrent, resumeSession, startFresh } = createCookHandlers({
+    recipeId,
+    total,
+    storage: cookDevice,
+    pendingResume,
+    stepRefs,
+    setChecked,
+    setRawIndex,
+    setPendingResume,
+  });
+  const onToggleIngredients = createToggleIngredients(setIngredientsOpen);
+  const onWakeToggle = wakeToggleHandler(wake.toggle);
+  const ingredientToggles = createIngredientToggles(
+    ingredients.length,
+    setChecked,
+  );
+  const stepCards = createStepCardHandlers(total, makeCurrent);
+  const stepRefAttachers = createStepRefAttachers(stepRefs, total);
 
   return (
     <main style={shellStyle}>
@@ -276,7 +304,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
         <div style={toggleRowStyle}>
           <button
             type="button"
-            onClick={() => setIngredientsOpen((open) => !open)}
+            onClick={onToggleIngredients}
             aria-expanded={ingredientsOpen}
             style={chipBtnStyle}
           >
@@ -285,7 +313,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
           </button>
           <button
             type="button"
-            onClick={() => void wake.toggle()}
+            onClick={onWakeToggle}
             aria-pressed={wake.on}
             style={{
               ...chipBtnStyle,
@@ -304,52 +332,17 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
             Start over
           </button>
         </div>
-        {wake.message ? (
-          <p role="status" style={statusStyle}>{wake.message}</p>
-        ) : wake.supported === false ? (
-          <p style={statusStyle}>
-            No wake lock in this browser — keep the screen on by hand.
-          </p>
-        ) : null}
+        <CookWakeStatus message={wake.message} supported={wake.supported} />
       </header>
 
       {pendingResume ? (
-        <section aria-label="Resume saved cook session" style={bannerStyle}>
-          <div style={bannerHeadStyle}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <p style={bannerTitleStyle}>Resume where you left off?</p>
-              <p style={bannerMetaStyle}>
-                {total === 0
-                  ? "No steps"
-                  : `Step ${Math.min(pendingResume.index + 1, total)} / ${total}`}
-                {" · "}
-                {resumeCheckedCount} ingredient
-                {resumeCheckedCount === 1 ? "" : "s"} checked · saved{" "}
-                {describeSavedAge(pendingResume.savedAt)}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={startFresh}
-              aria-label="Dismiss resume offer and start fresh"
-              style={dismissBtnStyle}
-            >
-              ×
-            </button>
-          </div>
-          <div style={bannerActionsStyle}>
-            <button
-              type="button"
-              onClick={resumeSession}
-              style={primaryChipStyle}
-            >
-              Resume
-            </button>
-            <button type="button" onClick={startFresh} style={chipBtnStyle}>
-              Start fresh
-            </button>
-          </div>
-        </section>
+        <CookResumeBanner
+          pending={pendingResume}
+          total={total}
+          resumeCheckedCount={resumeCheckedCount}
+          onResume={resumeSession}
+          onStartFresh={startFresh}
+        />
       ) : null}
 
       {ingredientsOpen ? (
@@ -382,9 +375,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        onChange={() =>
-                          setChecked((prev) => ({ ...prev, [i]: !prev[i] }))
-                        }
+                        onChange={ingredientToggles[i]}
                         style={checkboxStyle}
                       />
                       <span
@@ -424,9 +415,7 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
             return (
               <li
                 key={`${step.position}-${i}`}
-                ref={(node) => {
-                  stepRefs.current[i] = node;
-                }}
+                ref={stepRefAttachers[i]}
                 data-step-index={i}
               >
                 <article
@@ -436,13 +425,8 @@ export default function CookRoute({ loaderData }: Route.ComponentProps) {
                   aria-label={`Step ${i + 1} of ${total}${
                     current ? ", current step" : ""
                   }. ${step.text}`}
-                  onClick={() => makeCurrent(i)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      makeCurrent(i);
-                    }
-                  }}
+                  onClick={stepCards[i].onClick}
+                  onKeyDown={stepCards[i].onKeyDown}
                   style={current ? currentCardStyle : stepCardStyle}
                 >
                   <div style={stepRowStyle}>
