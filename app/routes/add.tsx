@@ -51,6 +51,19 @@ import {
   type AddFlowState,
   type Entry,
 } from "../lib/add-flow";
+import {
+  cameraStreamEffect,
+  createCameraControls,
+  createBulkHandlers,
+  createDomCanvas,
+  createEntryPickHandlers,
+  createFilePickHandler,
+  createUrlChangeHandler,
+  environmentCameraStream,
+  noop,
+  pngCaptureFile,
+  reOcrTrigger,
+} from "../lib/add-route-flow";
 import { ReviewEditor, inputStyle, primaryBtn, ghostBtn } from "./review-editor";
 import { requireAuth } from "../lib/auth.server";
 
@@ -147,7 +160,7 @@ export function StepperShell({
           onBack={actions.goBack}
           onSave={actions.save}
           saving={saving}
-          onReOcr={photoFile ? () => recognizeText(photoFile) : undefined}
+          onReOcr={reOcrTrigger(photoFile, recognizeText)}
         />
       ) : null}
       {flow.step === 4 ? (
@@ -180,7 +193,8 @@ function StepperProgress({ step, labels }: { step: Step; labels: string[] }) {
   );
 }
 
-function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
+export function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
+  const picks = createEntryPickHandlers(onPick);
   return (
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Add a recipe</h2>
@@ -189,7 +203,7 @@ function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         <button
           type="button"
           className="entry-btn"
-          onClick={() => onPick("url")}
+          onClick={picks.url}
           style={entryBtnStyle}
         >
           <span style={{ fontSize: 22 }}>🔗</span>
@@ -199,7 +213,7 @@ function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         <button
           type="button"
           className="entry-btn"
-          onClick={() => onPick("photo")}
+          onClick={picks.photo}
           style={entryBtnStyle}
         >
           <span style={{ fontSize: 22 }}>📷</span>
@@ -209,7 +223,7 @@ function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         <button
           type="button"
           className="entry-btn"
-          onClick={() => onPick("bulk")}
+          onClick={picks.bulk}
           style={entryBtnStyle}
         >
           <span style={{ fontSize: 22 }}>🗂️</span>
@@ -219,7 +233,7 @@ function Step1Pick({ onPick }: { onPick: (e: Entry) => void }) {
         <button
           type="button"
           className="entry-btn"
-          onClick={() => onPick("type")}
+          onClick={picks.type}
           style={entryBtnStyle}
         >
           <span style={{ fontSize: 22 }}>✍️</span>
@@ -248,7 +262,7 @@ const entryBtnStyle: React.CSSProperties = {
   color: "inherit",
 };
 
-function Step2Get(props: {
+export function Step2Get(props: {
   entry: Entry;
   url: string;
   setUrl: (v: string) => void;
@@ -259,6 +273,7 @@ function Step2Get(props: {
   onBack: () => void;
   error: string | null;
 }) {
+  const onUrlChange = createUrlChangeHandler(props.setUrl);
   if (props.entry === "url") {
     return (
       <section>
@@ -271,7 +286,7 @@ function Step2Get(props: {
           <input
             type="url"
             value={props.url}
-            onChange={(e) => props.setUrl(e.target.value)}
+            onChange={onUrlChange}
             placeholder="https://…"
             style={inputStyle}
           />
@@ -288,84 +303,42 @@ function Step2Get(props: {
     <section>
       <h2 style={{ margin: "0 0 4px" }}>Type it in</h2>
       <p style={{ color: "#6b655c", marginTop: 0 }}>Nothing to do here — head to Review to fill the form.</p>
-      <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={() => undefined} disabled={props.submitting} />
+      <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={noop} disabled={props.submitting} />
     </section>
   );
 }
 
-function Step2Photo(props: {
+export function Step2Photo(props: {
   onBack: () => void;
   onCapture: (file: File) => void;
   photoState: "idle" | "capturing" | "ocr" | "done" | "error";
   error: string | null;
+  /** Test seam: render with a live stream without a browser. */
+  initialStream?: MediaStream | null;
+  /** Test seam: render the camera-denied message without a browser. */
+  initialStreamError?: string | null;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [streamError, setStreamError] = useState<string | null>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [streamError, setStreamError] = useState<string | null>(
+    props.initialStreamError ?? null,
+  );
+  const [stream, setStream] = useState<MediaStream | null>(
+    props.initialStream ?? null,
+  );
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !stream) return;
-    video.srcObject = stream;
-    video.play().catch(() => {});
-    return () => {
-      for (const track of stream.getTracks()) track.stop();
-    };
-  }, [stream]);
+  useEffect(cameraStreamEffect(videoRef, stream), [stream]);
 
-  async function startCamera() {
-    setStreamError(null);
-    try {
-      const ms = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      setStream(ms);
-    } catch (err) {
-      setStreamError(
-        "Couldn't access the camera. You can also pick a file from your device below.",
-      );
-    }
-  }
-
-  function stopCamera() {
-    if (stream) {
-      for (const track of stream.getTracks()) track.stop();
-    }
-    setStream(null);
-  }
-
-  function snapFromCamera() {
-    const video = videoRef.current;
-    if (!video) return;
-    const w = video.videoWidth;
-    const h = video.videoHeight;
-    if (!w || !h) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          // The Blob stays local for OCR now, and the same bytes are kept in
-          // state so they ride along with the draft on save (retained by the
-          // server for re-OCR, #28).
-          const file = new File([blob], "capture.png", { type: blob.type });
-          props.onCapture(file);
-        }
-        stopCamera();
-      },
-      "image/png",
-    );
-  }
-
-  function onFilePicked(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) props.onCapture(file);
-  }
+  const camera = createCameraControls({
+    getUserMedia: environmentCameraStream,
+    stream,
+    setStream,
+    setStreamError,
+    videoRef,
+    createCanvas: createDomCanvas,
+    makeFile: pngCaptureFile,
+    onCapture: props.onCapture,
+  });
+  const onFilePicked = createFilePickHandler(props.onCapture);
 
   const ocrInFlight = props.photoState === "capturing" || props.photoState === "ocr";
 
@@ -378,17 +351,17 @@ function Step2Photo(props: {
         <div>
           <video ref={videoRef} muted playsInline style={{ width: "100%", borderRadius: 12, background: "#000" }} />
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" onClick={snapFromCamera} style={primaryBtn} disabled={ocrInFlight}>
+            <button type="button" onClick={camera.snapFromCamera} style={primaryBtn} disabled={ocrInFlight}>
               Capture
             </button>
-            <button type="button" onClick={stopCamera} style={ghostBtn}>
+            <button type="button" onClick={camera.stopCamera} style={ghostBtn}>
               Cancel
             </button>
           </div>
         </div>
       ) : (
         <div style={{ display: "grid", gap: 10 }}>
-          <button type="button" onClick={startCamera} style={entryBtnStyle}>
+          <button type="button" onClick={camera.startCamera} style={entryBtnStyle}>
             <span style={{ fontSize: 22 }}>📷</span>
             <strong>Use camera</strong>
             <span style={{ color: "#6b655c", fontSize: 12 }}>Photo is read locally now and kept with the saved recipe</span>
@@ -410,7 +383,7 @@ function Step2Photo(props: {
       {streamError ? <p style={{ color: "#a26800", fontSize: 13 }}>{streamError}</p> : null}
       {props.error ? <p style={{ color: "#9a3030", fontSize: 13 }}>{props.error}</p> : null}
       {ocrInFlight ? <p style={{ color: "#6b655c", fontSize: 13 }}>Reading the page…</p> : null}
-      <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={() => undefined} disabled />
+      <Nav onBack={props.onBack} primaryLabel="Review →" onPrimary={noop} disabled />
     </section>
   );
 }
@@ -436,7 +409,7 @@ function Nav({
   );
 }
 
-function Step3Review(props: {
+export function Step3Review(props: {
   draft: RecipeDraft;
   setDraft: (d: RecipeDraft) => void;
   error: string | null;
@@ -466,7 +439,7 @@ function Step3Review(props: {
   );
 }
 
-function Step4Saved(props: { recipeId: number | null; count: number; onAddAnother: () => void }) {
+export function Step4Saved(props: { recipeId: number | null; count: number; onAddAnother: () => void }) {
   return (
     <section style={{ textAlign: "center", padding: "40px 20px" }}>
       <div style={{ width: 56, height: 56, borderRadius: "50%", background: "#e1f1e3", color: "#2f7a3e", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 28, marginBottom: 12 }}>
@@ -510,7 +483,7 @@ const BULK_STATUS_COLORS: Record<
  * no review stop — the closing summary (saved links + named failures) is the
  * only checkpoint. All queue rules live in ../lib/bulk-import.
  */
-function Step2Bulk(props: {
+export function Step2Bulk(props: {
   states: BulkFileState[];
   rejected: RejectedFile[];
   summary: BulkSummary | null;
@@ -518,23 +491,20 @@ function Step2Bulk(props: {
   onRun: (files: File[]) => void;
   onReset: () => void;
   onBack: () => void;
+  /** Test seam: render with files already picked, without a file dialog. */
+  initialSelection?: File[];
 }) {
-  const [selection, setSelection] = useState<File[]>([]);
+  const [selection, setSelection] = useState<File[]>(
+    props.initialSelection ?? [],
+  );
   const started = props.states.length > 0 || props.summary !== null;
   const { total, finished } = bulkProgress(props.states);
-
-  function onFilesPicked(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(e.target.files ?? []);
-    props.onReset();
-    setSelection(picked);
-    // Allow picking the same images again after a run.
-    e.target.value = "";
-  }
-
-  function resetAll() {
-    setSelection([]);
-    props.onReset();
-  }
+  const handlers = createBulkHandlers({
+    selection,
+    onRun: props.onRun,
+    onReset: props.onReset,
+    setSelection,
+  });
 
   return (
     <section>
@@ -562,7 +532,7 @@ function Step2Bulk(props: {
               type="file"
               multiple
               accept="image/*,application/pdf"
-              onChange={onFilesPicked}
+              onChange={handlers.onFilesPicked}
               style={{ display: "none" }}
             />
           </label>
@@ -590,7 +560,7 @@ function Step2Bulk(props: {
               </ul>
               <button
                 type="button"
-                onClick={() => props.onRun(selection)}
+                onClick={handlers.runSelected}
                 style={primaryBtn}
               >
                 Import {selection.length} file{selection.length === 1 ? "" : "s"}
@@ -707,7 +677,7 @@ function Step2Bulk(props: {
           {!props.running ? (
             <button
               type="button"
-              onClick={resetAll}
+              onClick={handlers.resetAll}
               style={{ ...ghostBtn, marginTop: 10 }}
             >
               Import another batch
