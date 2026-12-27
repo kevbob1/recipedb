@@ -45,11 +45,21 @@ describe("draft seam", () => {
       expect(source).toMatch(/from\s+["']\.\.\/lib\/draft["']/);
     }
 
-    // The editor really does use the seam (not just: "it compiles").
+    // The editor and its control factories really do use the seam (not just:
+    // "it compiles"). display/formatAmount/fromText render in the editor
+    // itself; the setQty consumer (applyQtyEdit) lives in the editor's flow
+    // module, which must go through the same doorway.
     const editor = routeSource("review-editor.tsx");
-    for (const helper of ["display", "formatAmount", "fromText", "setQty"]) {
+    for (const helper of ["display", "formatAmount", "fromText"]) {
       expect(editor).toMatch(new RegExp(`\\b${helper}\\b`));
     }
+    const editorFlow = readFileSync(
+      new URL("./review-editor-flow.ts", import.meta.url),
+      "utf8",
+    );
+    expect(editorFlow).not.toMatch(/from\s+["'][^"']*ingredient-line["']/);
+    expect(editorFlow).toMatch(/from\s+["']\.\/draft["']/);
+    expect(editorFlow).toMatch(/\bsetQty\b/);
   });
 
   it("draft.ts re-exports the ingredient-line interface, not a copy", () => {

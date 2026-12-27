@@ -20,29 +20,46 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   CATEGORIES,
-  type Category,
-  type DraftIngredient,
-  type DraftPage,
   type RecipeDraft,
   display,
   formatAmount,
   fromText,
   ingredientConfidence,
-  setQty,
 } from "../lib/draft";
 import {
-  applyOcrPreview,
   initialReviewSession,
   moveIngredientLineHandler,
   moveStepHandler,
-  reparseDraft,
   reorderDragEndHandler,
   reviewFlowReducer,
-  runReviewOcr,
-  setPageText,
   sortableAccessibility,
+  type OcrSession,
   type ReorderItemName,
 } from "../lib/review-flow";
+import {
+  addIngredientHandler,
+  addStepHandler,
+  categoryChangeHandler,
+  customMultiplierHandler,
+  favoriteChangeHandler,
+  ingredientRowHandlers,
+  ingredientsChangeHandler,
+  ocrApplyHandler,
+  ocrDiscardHandler,
+  ocrRunHandler,
+  pageTextChangeHandler,
+  presetMultiplierHandler,
+  reparseFieldsHandler,
+  stepRowHandlers,
+  stepsChangeHandler,
+  systemSelectHandler,
+  tagKeydownHandler,
+  tagRemoveHandler,
+  tagsChangeHandler,
+  textValueHandler,
+  titleChangeHandler,
+  yieldChangeHandler,
+} from "../lib/review-editor-flow";
 
 export function ReviewEditor({
   draft,
@@ -63,23 +80,6 @@ export function ReviewEditor({
     initialReviewSession,
   );
 
-  function runOcr() {
-    if (!reOcr) return;
-    return runReviewOcr(reOcr, dispatch);
-  }
-
-  /**
-   * Explicit approval: replace the editable fields with the fresh OCR parse.
-   * Nothing here runs automatically — the preview is the staging area.
-   */
-  function applyOcr() {
-    if (session.ocr.status !== "preview") return;
-    // The import seam owns the parse stamping (sourceType/category guess);
-    // the retained capture is the recipe's, not the fresh text's.
-    setDraft(applyOcrPreview(draft, session.ocr.text));
-    dispatch({ type: "ocr-applied" });
-  }
-
   return (
     <div style={{ display: "grid", gap: 12 }}>
       <style>{`
@@ -91,13 +91,7 @@ export function ReviewEditor({
         <input
           type="text"
           value={draft.title}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              title: e.target.value,
-              titleConfidence: e.target.value.trim() ? "ok" : "bad",
-            })
-          }
+          onChange={titleChangeHandler(draft, setDraft)}
           placeholder="Recipe title"
           style={inputStyle}
         />
@@ -106,13 +100,7 @@ export function ReviewEditor({
       <FieldLabel label="Category" badge={badge(draft.categoryConfidence)}>
         <select
           value={draft.category}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              category: e.target.value as Category,
-              categoryConfidence: "ok",
-            })
-          }
+          onChange={categoryChangeHandler(draft, setDraft)}
           style={inputStyle}
         >
           {CATEGORIES.map((c) => (
@@ -125,13 +113,7 @@ export function ReviewEditor({
         <input
           type="text"
           value={draft.yield ?? ""}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              yield: e.target.value,
-              yieldConfidence: e.target.value.trim() ? "ok" : "bad",
-            })
-          }
+          onChange={yieldChangeHandler(draft, setDraft)}
           placeholder="e.g. 4 servings"
           style={inputStyle}
         />
@@ -145,7 +127,7 @@ export function ReviewEditor({
       >
         <TagsEditor
           tags={draft.tags}
-          onChange={(tags) => setDraft({ ...draft, tags })}
+          onChange={tagsChangeHandler(draft, setDraft)}
         />
       </FieldLabel>
 
@@ -161,7 +143,7 @@ export function ReviewEditor({
       />
       <IngredientListEditor
         ingredients={draft.ingredients}
-        onChange={(ingredients) => setDraft({ ...draft, ingredients })}
+        onChange={ingredientsChangeHandler(draft, setDraft)}
         onMove={moveIngredientLineHandler(draft, setDraft)}
       />
 
@@ -179,7 +161,7 @@ export function ReviewEditor({
       />
       <StepListEditor
         steps={draft.steps}
-        onChange={(steps) => setDraft({ ...draft, steps })}
+        onChange={stepsChangeHandler(draft, setDraft)}
         onMove={moveStepHandler(draft, setDraft)}
       />
 
@@ -187,7 +169,7 @@ export function ReviewEditor({
         <input
           type="checkbox"
           checked={draft.favorite}
-          onChange={(e) => setDraft({ ...draft, favorite: e.target.checked })}
+          onChange={favoriteChangeHandler(draft, setDraft)}
         />
         ★ Favorite
       </label>
@@ -200,33 +182,12 @@ export function ReviewEditor({
       ) : null}
 
       {reOcr ? (
-        <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <strong style={{ fontSize: 13 }}>OCR source</strong>
-            <button type="button" onClick={runOcr} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }} disabled={session.ocr.status === "running"}>
-              {session.ocr.status === "running" ? "Re-reading…" : "Re-run OCR"}
-            </button>
-          </div>
-          <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 0" }}>
-            The stored capture is re-read with the current settings. Nothing changes until you approve it.
-          </p>
-          {session.ocr.status === "failed" ? <p style={{ color: "#9a3030", fontSize: 12, margin: "6px 0 0" }}>{session.ocr.message}</p> : null}
-          {session.ocr.status === "preview" ? (
-            <div style={{ marginTop: 8 }}>
-              <pre style={{ background: "#1f1d1a", color: "#f6f4ee", padding: 12, borderRadius: 10, fontSize: 12, whiteSpace: "pre-wrap", overflowX: "auto", maxHeight: 240 }}>
-                {session.ocr.text || "(no text recognized)"}
-              </pre>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button type="button" onClick={applyOcr} style={primaryBtn}>
-                  Use this text
-                </button>
-                <button type="button" onClick={() => dispatch({ type: "ocr-discarded" })} style={ghostBtn}>
-                  Keep my edits
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <OcrSourcePanel
+          ocr={session.ocr}
+          onRun={ocrRunHandler(reOcr, dispatch)}
+          onApply={ocrApplyHandler(draft, session.ocr, setDraft, dispatch)}
+          onDiscard={ocrDiscardHandler(dispatch)}
+        />
       ) : null}
 
       <details>
@@ -235,6 +196,55 @@ export function ReviewEditor({
           {draft.raw ?? draft.rawOcrText ?? "(no source)"}
         </pre>
       </details>
+    </div>
+  );
+}
+
+/**
+ * OCR re-read panel (#28). The stored capture is re-read with the current
+ * settings and the fresh text is staged for explicit approval — only the
+ * "Use this text" button touches the draft, so a person's edits are never
+ * auto-overwritten. A subcomponent so every session state
+ * (idle/running/failed/preview) is renderable in plain node tests.
+ */
+export function OcrSourcePanel({
+  ocr,
+  onRun,
+  onApply,
+  onDiscard,
+}: {
+  ocr: OcrSession;
+  onRun: () => void;
+  onApply: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <strong style={{ fontSize: 13 }}>OCR source</strong>
+        <button type="button" onClick={onRun} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }} disabled={ocr.status === "running"}>
+          {ocr.status === "running" ? "Re-reading…" : "Re-run OCR"}
+        </button>
+      </div>
+      <p style={{ color: "#6b655c", fontSize: 12, margin: "6px 0 0" }}>
+        The stored capture is re-read with the current settings. Nothing changes until you approve it.
+      </p>
+      {ocr.status === "failed" ? <p style={{ color: "#9a3030", fontSize: 12, margin: "6px 0 0" }}>{ocr.message}</p> : null}
+      {ocr.status === "preview" ? (
+        <div style={{ marginTop: 8 }}>
+          <pre style={{ background: "#1f1d1a", color: "#f6f4ee", padding: 12, borderRadius: 10, fontSize: 12, whiteSpace: "pre-wrap", overflowX: "auto", maxHeight: 240 }}>
+            {ocr.text || "(no text recognized)"}
+          </pre>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button type="button" onClick={onApply} style={primaryBtn}>
+              Use this text
+            </button>
+            <button type="button" onClick={onDiscard} style={ghostBtn}>
+              Keep my edits
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -257,7 +267,7 @@ function PageReviewEditor({
     <div style={{ border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", background: "#fdfcf8" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13 }}>Scanned pages</strong>
-        <button type="button" onClick={() => setDraft(reparseDraft(draft))} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }}>
+        <button type="button" onClick={reparseFieldsHandler(draft, setDraft)} style={{ ...ghostBtn, padding: "4px 10px", fontSize: 12 }}>
           Re-parse fields from page text
         </button>
       </div>
@@ -271,9 +281,7 @@ function PageReviewEditor({
           </div>
           <textarea
             value={page.text}
-            onChange={(event) =>
-              setDraft(setPageText(draft, page.pageNo, event.target.value))
-            }
+            onChange={pageTextChangeHandler(draft, page.pageNo, setDraft)}
             placeholder={`Text recognized on page ${page.pageNo}…`}
             style={{ ...inputStyle, minHeight: 80, resize: "vertical" }}
           />
@@ -342,7 +350,7 @@ function TagsEditor({ tags, onChange }: { tags: string[]; onChange: (t: string[]
             {t}
             <button
               type="button"
-              onClick={() => onChange(tags.filter((_, j) => j !== i))}
+              onClick={tagRemoveHandler(tags, i, onChange)}
               style={{ marginLeft: 6, appearance: "none", background: "transparent", border: "none", color: "inherit", cursor: "pointer" }}
               aria-label={`remove tag ${t}`}
             >
@@ -355,34 +363,13 @@ function TagsEditor({ tags, onChange }: { tags: string[]; onChange: (t: string[]
       <input
         type="text"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === ",") && draft.trim()) {
-            e.preventDefault();
-            const t = draft.trim().toLowerCase();
-            if (!tags.includes(t)) onChange([...tags, t]);
-            setDraft("");
-          }
-        }}
+        onChange={textValueHandler(setDraft)}
+        onKeyDown={tagKeydownHandler({ tags, text: draft, setText: setDraft, onChange })}
         placeholder="press enter to add"
         style={inputStyle}
       />
     </div>
   );
-}
-
-/**
- * Hand-editing qty or unit rebuilds the line from its text. `setQty` takes the
- * whole (qty, unit) pair and re-derives the numeric view, so numbers derived
- * from text the person has since replaced can never linger: what "a manual qty
- * edit resets the derived fields" means in the decision on #15.
- */
-function applyQtyEdit(
-  ing: DraftIngredient,
-  qty: string,
-  unit: string | null = ing.unit,
-): DraftIngredient {
-  return setQty(ing, qty, unit);
 }
 
 /** Factors offered by the review screen; anything else goes in the custom box. */
@@ -415,12 +402,6 @@ export function ScaledIngredientList({
    */
   const [system, setSystem] = useState<"us" | "metric">("us");
 
-  function onCustom(value: string) {
-    setCustom(value);
-    const parsed = Number(value);
-    if (Number.isFinite(parsed) && parsed > 0) setFactor(parsed);
-  }
-
   const presetActive = MULTIPLIER_PRESETS.some((f) => f === factor);
 
   return (
@@ -438,7 +419,7 @@ export function ScaledIngredientList({
                 key={option}
                 type="button"
                 aria-pressed={system === option}
-                onClick={() => setSystem(option)}
+                onClick={systemSelectHandler(setSystem)(option)}
                 style={{
                   ...ghostBtn,
                   padding: "4px 10px",
@@ -457,10 +438,7 @@ export function ScaledIngredientList({
               key={f}
               type="button"
               aria-pressed={factor === f}
-              onClick={() => {
-                setFactor(f);
-                setCustom("");
-              }}
+              onClick={presetMultiplierHandler(f, setFactor, setCustom)}
               style={{
                 ...ghostBtn,
                 padding: "4px 10px",
@@ -477,7 +455,7 @@ export function ScaledIngredientList({
             aria-label="custom multiplier"
             inputMode="decimal"
             value={custom}
-            onChange={(e) => onCustom(e.target.value)}
+            onChange={customMultiplierHandler(setCustom, setFactor)}
             placeholder={presetActive ? "custom" : multiplierLabel(factor)}
             style={{ ...inputStyle, width: 96, marginTop: 0 }}
           />
@@ -531,13 +509,14 @@ function IngredientListEditor({
       >
         {(ing, i) => {
           const conf = ingredientConfidence(ing);
+          const row = ingredientRowHandlers({ ingredients, index: i, ing, onChange });
           return (
             <div style={ingLineStyle}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <input
                 type="text"
                 value={ing.text}
-                onChange={(e) => updateIng(i, { ...ing, text: e.target.value })}
+                onChange={row.onTextChange}
                 placeholder="e.g. 1 lb chicken thighs"
                 style={{ ...inputStyle, flex: 1 }}
               />
@@ -553,23 +532,21 @@ function IngredientListEditor({
               <input
                 aria-label="quantity"
                 value={ing.qty}
-                onChange={(e) => updateIng(i, applyQtyEdit(ing, e.target.value))}
+                onChange={row.onQtyChange}
                 placeholder="qty"
                 style={{ ...inputStyle, flex: 1 }}
               />
               <input
                 aria-label="unit"
                 value={ing.unit ?? ""}
-                onChange={(e) =>
-                  updateIng(i, applyQtyEdit(ing, ing.qty, e.target.value || null))
-                }
+                onChange={row.onUnitChange}
                 placeholder="unit"
                 style={{ ...inputStyle, flex: 1 }}
               />
               <input
                 aria-label="item"
                 value={ing.item}
-                onChange={(e) => updateIng(i, { ...ing, item: e.target.value })}
+                onChange={row.onItemChange}
                 placeholder="item"
                 style={{ ...inputStyle, flex: 2 }}
               />
@@ -577,7 +554,7 @@ function IngredientListEditor({
             <input
               aria-label="note"
               value={ing.note ?? ""}
-              onChange={(e) => updateIng(i, { ...ing, note: e.target.value || null })}
+              onChange={row.onNoteChange}
               placeholder="note (optional)"
               style={{ ...inputStyle, marginTop: 6 }}
             />
@@ -588,7 +565,7 @@ function IngredientListEditor({
             ) : null}
             <button
               type="button"
-              onClick={() => onChange(ingredients.filter((_, j) => j !== i))}
+              onClick={row.onRemove}
               style={{ ...ghostBtn, alignSelf: "flex-start", marginTop: 6, fontSize: 12 }}
             >
               remove
@@ -599,31 +576,13 @@ function IngredientListEditor({
       </SortableCollection>
       <button
         type="button"
-        onClick={() =>
-          onChange([
-            ...ingredients,
-            {
-              text: "",
-              qty: "",
-              unit: null,
-              item: "",
-              note: null,
-              confidence: "bad",
-            },
-          ])
-        }
+        onClick={addIngredientHandler(ingredients, onChange)}
         style={{ ...ghostBtn, marginTop: 6 }}
       >
         + Add ingredient
       </button>
     </div>
   );
-
-  function updateIng(i: number, next: RecipeDraft["ingredients"][number]) {
-    const out = ingredients.slice();
-    out[i] = next;
-    onChange(out);
-  }
 }
 
 function StepListEditor({
@@ -643,41 +602,38 @@ function StepListEditor({
         idPrefix="step"
         onMove={onMove}
       >
-        {(s, i) => (
+        {(s, i) => {
+          const row = stepRowHandlers({ steps, index: i, onChange });
+          return (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid #e3ddd2", borderRadius: 12, padding: "10px 12px", marginBottom: 8, background: "#fdfcf8" }}>
           <span style={{ color: "#b04a2f", fontWeight: 700, minWidth: 22 }}>{i + 1}.</span>
           <textarea
             value={s.text}
-            onChange={(e) => update(i, e.target.value)}
+            onChange={row.onTextChange}
             placeholder="Describe this step…"
             style={{ ...inputStyle, minHeight: 60, resize: "vertical" }}
           />
           <button
             type="button"
-            onClick={() => onChange(steps.filter((_, j) => j !== i).map((row, j) => ({ ...row, position: j + 1 })))}
+            onClick={row.onRemove}
             aria-label={`Remove step ${i + 1}`}
             style={ghostBtn}
           >
             ×
           </button>
         </div>
-        )}
+          );
+        }}
       </SortableCollection>
       <button
         type="button"
-        onClick={() => onChange([...steps, { position: steps.length + 1, text: "" }])}
+        onClick={addStepHandler(steps, onChange)}
         style={ghostBtn}
       >
         + Add step
       </button>
     </div>
   );
-
-  function update(i: number, text: string) {
-    const out = steps.slice();
-    out[i] = { ...out[i]!, text };
-    onChange(out);
-  }
 }
 
 function SortableCollection<T>({
