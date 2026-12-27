@@ -21,6 +21,7 @@ import {
 } from "../lib/draft";
 import { loadRecipeForRoute } from "../lib/recipe-read.server";
 import { createReviewSavePayload, reviewSaveHandler } from "../lib/review-flow";
+import { createReviewDeleteHandler } from "../lib/review-delete";
 import { useSaveDraft } from "../lib/use-save-draft";
 import { requireAuth } from "../lib/auth.server";
 
@@ -53,7 +54,8 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
   } = useSaveDraft({ recipeId: loaderData.recipeId });
 
   const need = countNeedEyes(draft);
-  const hasPageImages = draft.pages?.some((page) => Boolean(page.imageFilename)) ?? false;
+  const pages = draft.pages;
+  const hasPageImages = pages?.some((page) => Boolean(page.imageFilename)) ?? false;
 
   // Explicit re-run against the retained capture (#28). The endpoint returns
   // fresh text only; ReviewEditor stages it until the person approves.
@@ -82,21 +84,9 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
     setSaved,
   );
 
-  async function remove() {
-    if (
-      !window.confirm(
-        "Delete this recipe? Its ingredients, steps, and tags are removed too. This cannot be undone.",
-      )
-    ) {
-      return;
-    }
-    try {
-      await removeDraft();
-      window.location.assign("/");
-    } catch {
-      // Message already lives in the hook's error state.
-    }
-  }
+  const remove = createReviewDeleteHandler(
+    removeDraft,
+  );
 
   return (
     <main style={{ maxWidth: 1120, margin: "0 auto", padding: "1.5rem 1rem 8rem", fontFamily: "system-ui, sans-serif" }}>
@@ -150,7 +140,7 @@ export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
             </button>
           </div>
         </div>
-        {hasPageImages ? <ScanRail pages={draft.pages ?? []} /> : null}
+        {pages && hasPageImages ? <ScanRail pages={pages} /> : null}
       </div>
     </main>
   );
