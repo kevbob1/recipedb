@@ -526,4 +526,28 @@ describe("deriveRecipeAdjustments", () => {
     const result = deriveRecipeAdjustments([laterId, earlierId]);
     expect(result).toEqual({ adjustments: [], machineAdjustments: [] });
   });
+
+  it("uses the saved chain when a machine event has no recognized draft", () => {
+    const firstSaved = draft({ title: "First saved" });
+    const secondSaved = draft({ title: "Second saved" });
+    const result = deriveRecipeAdjustments([
+      event(1, "backfill", firstSaved),
+      event(2, "reparse", secondSaved),
+    ]);
+
+    expect(result.adjustments).toEqual([]);
+    expect(result.machineAdjustments).toHaveLength(1);
+    expect(result.machineAdjustments[0]).toMatchObject({
+      eventId: 2,
+      origin: "machine",
+      adjustments: [
+        {
+          kind: "field",
+          field: "title",
+          before: "First saved",
+          after: "Second saved",
+        },
+      ],
+    });
+  });
 });

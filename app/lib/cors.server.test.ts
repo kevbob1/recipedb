@@ -152,6 +152,44 @@ describe("CORS handling", () => {
     expect(response.headers.size).toBe(0);
     expect(response.ended).toBe(false);
   });
+
+  it("defaults missing Node request fields and avoids duplicating Origin in Vary", () => {
+    const defaulted = createResponseWriter();
+    expect(handleCorsHttpRequest({ headers: {} }, defaulted.writer)).toBe(false);
+    expect(defaulted.headers.size).toBe(0);
+
+    const existingOrigin = createResponseWriter();
+    existingOrigin.writer.setHeader("Vary", "Accept-Encoding, Origin");
+    expect(
+      handleCorsHttpRequest(
+        {
+          method: "GET",
+          url: "/api/token",
+          headers: { origin: "https://restfox.example" },
+        },
+        existingOrigin.writer,
+      ),
+    ).toBe(false);
+    expect(existingOrigin.headers.get("vary")).toBe("Accept-Encoding, Origin");
+  });
+
+  it("treats forbidden HTTP methods as GET before constructing a Request", () => {
+    const response = createResponseWriter();
+    expect(
+      handleCorsHttpRequest(
+        {
+          method: "TRACE",
+          url: "/api/token",
+          headers: { origin: "https://restfox.example" },
+        },
+        response.writer,
+      ),
+    ).toBe(false);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "https://restfox.example",
+    );
+    expect(response.ended).toBe(false);
+  });
 });
 
 function createResponseWriter() {

@@ -1103,3 +1103,61 @@ describe("listColumnSplitTargets", () => {
     ).not.toEqual(expect.arrayContaining([manualId, urlId]));
   });
 });
+
+describe("reprocessScan failure and clock fallbacks", () => {
+  it("uses the current time when backfill dependencies omit a clock", async () => {
+    const recipeId = makeRetainedRecipe();
+    const result = await reprocessScan(
+      { recipeId, mode: "backfill" },
+      { recognize: recognized("Fresh recipe OCR") },
+    );
+
+    expect(result).toMatchObject({ status: "revised", pageCount: 1 });
+    const sample = getDb()
+      .select({ acceptedAt: ocrTrainingSamples.acceptedAt })
+      .from(ocrTrainingSamples)
+      .where(eq(ocrTrainingSamples.recipeId, recipeId))
+      .get();
+    expect(sample?.acceptedAt).toBeInstanceOf(Date);
+  });
+
+  it("normalizes a non-Error OCR rejection to the OCR failure reason", async () => {
+    const recipeId = makeRetainedRecipe();
+    const result = await reprocessScan(
+      { recipeId, mode: "reparse" },
+      {
+        recognize: async () => {
+          throw "unavailable";
+        },
+      },
+    );
+
+    expect(result).toMatchObject({
+      recipeId,
+      status: "failed",
+      reason: "ocr-failed",
+      error: "ocr-failed",
+    });
+  });
+
+  it("rejects an unsafe retained image path as missing", async () => {
+    const recipeId = makeRetainedRecipe();
+    getDb()
+      .update(recipePages)
+      .set({ imageFilename: "../outside.png" })
+      .where(eq(recipePages.recipeId, recipeId))
+      .run();
+
+    expect(
+      await reprocessScan(
+        { recipeId, mode: "reparse" },
+        { recognize: recognized({}) },
+      ),
+    ).toMatchObject({
+      recipeId,
+      status: "failed",
+      reason: "missing-image",
+      error: "missing-image:../outside.png",
+    });
+  });
+});

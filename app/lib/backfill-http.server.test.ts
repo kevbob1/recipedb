@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getDb } from "../db/client.server";
 import { ocrTrainingSamples, recipePages, recipes } from "../db/schema.server";
 import { handleBackfillScanOcrRequest } from "./backfill-http.server";
@@ -7,6 +7,7 @@ import { executeSave } from "./draft-store.server";
 import { createDraft } from "./import";
 import { mintToken } from "./tokens.server";
 import { withDb } from "./testing/with-db";
+import * as reprocessModule from "./scan/reprocess.server";
 
 withDb();
 
@@ -253,5 +254,82 @@ describe("handleBackfillScanOcrRequest", () => {
       status: "reparsed",
       fieldsParsed: { title: "Stored stew", ingredientCount: 1, stepCount: 1 },
     });
+  });
+
+  it("maps reprocess outcomes to each HTTP response shape", async () => {
+    const token = mintToken("backfill http response mapping").secret;
+    const recipeId = makeRecipe();
+    const reprocess = vi.spyOn(reprocessModule, "reprocessScan");
+
+    try {
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "failed",
+        reason: "not-found",
+      });
+      const racedNotFound = await post(token, { recipeId });
+      expect(racedNotFound.status).toBe(404);
+      expect(await racedNotFound.json()).toEqual({ error: "not-found" });
+
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "failed",
+        error: "OCR unavailable",
+      });
+      expect(
+        await (
+          await post(token, { recipeId, mode: "reparse" })
+        ).json(),
+      ).toEqual({ recipeId, status: "error", error: "OCR unavailable" });
+
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "skipped",
+        reason: "empty-ocr",
+      });
+      expect(
+        await (
+          await post(token, { recipeId, mode: "column-split" })
+        ).json(),
+      ).toEqual({ recipeId, status: "skipped", reason: "empty-ocr" });
+
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "skipped",
+        reason: "empty-ocr",
+        pageCount: 2,
+      });
+      expect(await (await post(token, { recipeId })).json()).toEqual({
+        recipeId,
+        status: "skipped-empty-ocr",
+        pageCount: 2,
+      });
+
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "failed",
+        error: "OCR unavailable",
+      });
+      expect(await (await post(token, { recipeId })).json()).toEqual({
+        recipeId,
+        status: "failed",
+        error: "OCR unavailable",
+      });
+
+      reprocess.mockResolvedValueOnce({
+        recipeId,
+        status: "revised",
+        pageCount: 2,
+        confidence: 0.75,
+      });
+      expect(await (await post(token, { recipeId })).json()).toEqual({
+        recipeId,
+        status: "backfilled",
+        pageCount: 2,
+        confidence: 0.75,
+      });
+    } finally {
+      reprocess.mockRestore();
+    }
   });
 });

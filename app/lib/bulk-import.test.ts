@@ -232,6 +232,16 @@ describe("summarizeBulkBatch", () => {
     ]);
     expect(formatBulkHeadline(summary)).toBe("0 saved, 1 failed");
   });
+
+  it("uses a null recipe id when a completed state has no id", () => {
+    expect(
+      summarizeBulkBatch([{ id: "bulk-0", name: "a.jpg", status: "done" }]),
+    ).toMatchObject({
+      saved: 1,
+      savedRecipes: [{ name: "a.jpg", recipeId: null }],
+    });
+    expect(formatBulkHeadline(summarizeBulkBatch([]))).toBe("0 saved");
+  });
 });
 
 describe("formatFileSize", () => {
@@ -635,5 +645,15 @@ describe("appBulkSeams", () => {
     ]);
     // The injected recognizer receives the rendered page raster, not the PDF.
     expect(recognize).toHaveBeenCalledWith(expect.any(Blob));
+  });
+
+  it("routes image recognition through the supplied file", async () => {
+    const recognize = vi.fn(async () => "image text");
+    const seams = appBulkSeams(recognize, vi.fn(async () => 7));
+    const file = new File(["image bytes"], "meal.jpg", { type: "image/jpeg" });
+
+    await expect(seams.recognize({ file, name: file.name, size: file.size, type: file.type }))
+      .resolves.toBe("image text");
+    expect(recognize).toHaveBeenCalledWith(file);
   });
 });

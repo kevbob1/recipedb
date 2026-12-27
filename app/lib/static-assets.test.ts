@@ -124,4 +124,16 @@ describe("handleStaticAsset over http", () => {
     const res = await fetch(`${baseUrl}/..%2foutside-secret.txt`);
     expect(res.status).toBe(404);
   });
+
+  it("defaults missing method and URL fields before resolving the request", () => {
+    const request = {} as unknown as Parameters<typeof handleStaticAsset>[0];
+    const response = {
+      headersSent: false,
+      statusCode: 200,
+      setHeader() {},
+      end() {},
+    } as unknown as Parameters<typeof handleStaticAsset>[1];
+
+    expect(handleStaticAsset(request, response, clientDir)).toBe(false);
+  });
 });
