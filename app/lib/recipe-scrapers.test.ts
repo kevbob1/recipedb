@@ -133,6 +133,7 @@ describe("normalizeUrl", () => {
     expect(normalizeUrl("")).toBeNull();
     expect(normalizeUrl("   ")).toBeNull();
     expect(normalizeUrl("https://")).toBeNull();
+    expect(normalizeUrl("ftp://example.com/recipe")).toBeNull();
   });
 });
 

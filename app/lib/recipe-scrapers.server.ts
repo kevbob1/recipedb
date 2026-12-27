@@ -140,7 +140,7 @@ export function normalizeUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   let candidate = trimmed;
-  if (!/^https?:\/\//i.test(candidate)) {
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(candidate)) {
     candidate = "https://" + candidate;
   }
   try {
