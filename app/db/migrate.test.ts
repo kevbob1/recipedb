@@ -6,7 +6,7 @@
  *  - the FTS5 virtual table exists and is queryable;
  *  - the FTS5 index picks up content from the relational tables via triggers.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -91,6 +91,23 @@ describe("migrations + FTS5", () => {
       fs.writeFileSync(journalPath, JSON.stringify(original, null, 2), "utf8");
     }
     expect(runMigrations().applied).toEqual([]);
+  });
+
+  it("fails clearly when the journal points to a missing migration file", () => {
+    const realExistsSync = fs.existsSync.bind(fs);
+    const existsSync = vi.spyOn(fs, "existsSync");
+    existsSync.mockImplementation((filePath) => {
+      if (String(filePath).endsWith(`${path.sep}0000_init.sql`)) return false;
+      return realExistsSync(filePath);
+    });
+
+    try {
+      expect(() => runMigrations()).toThrow(
+        /migration 0000_init listed in journal but missing:/,
+      );
+    } finally {
+      existsSync.mockRestore();
+    }
   });
 
   it("fresh DB has the derived quantity columns from 0001_scaling_quantity", () => {

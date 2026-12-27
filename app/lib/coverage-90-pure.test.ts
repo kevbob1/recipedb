@@ -11,6 +11,8 @@ import {
   isConvertibleUnit,
   unitSystem,
 } from "./unit-convert";
+import path from "node:path";
+import { getDataDir } from "../db/client.server";
 import {
   extractJsonLd,
   pickDurationMin,
@@ -52,6 +54,7 @@ describe("unit-convert edge cases", () => {
     expect(convertRange(1, null, null, "metric")).toBeNull();
     expect(convertRange(Number.NaN, null, "cup", "metric")).toBeNull();
     expect(convertRange(1, Number.POSITIVE_INFINITY, "cup", "metric")).toBeNull();
+    expect(convertRange(1, Number.NaN, "cup", "metric")).toBeNull();
   });
 
   it("preserves same-system values and chooses the smallest US output for tiny amounts", () => {
@@ -65,6 +68,37 @@ describe("unit-convert edge cases", () => {
       unit: "tsp",
       converted: true,
     });
+  });
+
+  it("rounds metric output to whole kitchen amounts or two decimals", () => {
+    expect(convertRange(1, null, "cup", "metric")).toMatchObject({
+      low: 236.59,
+      unit: "ml",
+      converted: true,
+    });
+    expect(convertRange(0.5, null, "cup", "metric")).toMatchObject({
+      low: 118.29,
+      unit: "ml",
+      converted: true,
+    });
+    expect(convertRange(1 / 236.588, null, "cup", "metric")).toMatchObject({
+      low: 1,
+      unit: "ml",
+      converted: true,
+    });
+  });
+});
+
+describe("database path defaults", () => {
+  it("uses the local data directory when DATA_DIR is unset", () => {
+    const previous = process.env.DATA_DIR;
+    delete process.env.DATA_DIR;
+    try {
+      expect(getDataDir()).toBe(path.resolve(process.cwd(), "data"));
+    } finally {
+      if (previous === undefined) delete process.env.DATA_DIR;
+      else process.env.DATA_DIR = previous;
+    }
   });
 });
 

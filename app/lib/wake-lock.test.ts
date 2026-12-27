@@ -202,6 +202,15 @@ describe("API availability", () => {
     expect(lock.on).toBe(false);
     expect(lock.message).toBeNull();
   });
+
+  it("removes the visibility listener when the hook unmounts", () => {
+    vi.stubGlobal("navigator", { wakeLock: { request: vi.fn() } });
+    mount();
+
+    expect(doc.listenerCount("visibilitychange")).toBe(1);
+    react.unmount();
+    expect(doc.listenerCount("visibilitychange")).toBe(0);
+  });
 });
 
 describe("acquiring and releasing", () => {
