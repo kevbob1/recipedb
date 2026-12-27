@@ -44,6 +44,13 @@ afterAll(() => {
 
 describe("migrations + FTS5", () => {
   it("applies the journal and writes migrations-applied.json", () => {
+    // A corrupt applied journal is treated as empty and repaired by applying
+    // the checked-in migrations to this fresh temporary database.
+    fs.writeFileSync(
+      path.join(tmpDir, "migrations-applied.json"),
+      "{corrupt journal",
+      "utf8",
+    );
     const first = runMigrations();
     expect(first.applied.length).toBeGreaterThan(0);
 
@@ -66,6 +73,24 @@ describe("migrations + FTS5", () => {
     const second = runMigrations();
     expect(second.applied).toEqual([]);
     expect(second.skipped).toEqual(first.applied);
+  });
+
+  it("refuses a migration whose recorded checksum differs from its source", () => {
+    const journalPath = path.join(tmpDir, "migrations-applied.json");
+    const original = JSON.parse(fs.readFileSync(journalPath, "utf8")) as Record<
+      string,
+      { appliedAt: number; checksum: string }
+    >;
+    const tampered = structuredClone(original);
+    tampered["0000_init"]!.checksum = "not-the-source-checksum";
+    fs.writeFileSync(journalPath, JSON.stringify(tampered), "utf8");
+
+    try {
+      expect(() => runMigrations()).toThrow(/modified after being applied/);
+    } finally {
+      fs.writeFileSync(journalPath, JSON.stringify(original, null, 2), "utf8");
+    }
+    expect(runMigrations().applied).toEqual([]);
   });
 
   it("fresh DB has the derived quantity columns from 0001_scaling_quantity", () => {

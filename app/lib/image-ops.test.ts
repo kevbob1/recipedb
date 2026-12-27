@@ -115,6 +115,16 @@ describe("percentileStretch", () => {
     expect(red(img, 0, 0)).toBe(0);
     expect(red(img, 99, 0)).toBe(255);
   });
+
+  it("never amplifies when the requested gain is below one", () => {
+    const img = makeImage(2, 1, (x) => {
+      const value = x === 0 ? 90 : 110;
+      return [value, value, value];
+    });
+    percentileStretch(img, 0.1, 0.5);
+    expect(red(img, 0, 0)).toBe(0);
+    expect(red(img, 1, 0)).toBe(20);
+  });
 });
 
 describe("applyContrast", () => {
@@ -131,6 +141,14 @@ describe("applyContrast", () => {
 });
 
 describe("unsharp", () => {
+  it("does nothing for non-positive amounts", () => {
+    const img = makeImage(1, 1, () => [80, 90, 100]);
+    const original = [...img.data];
+    unsharp(img, 0);
+    unsharp(img, -1);
+    expect([...img.data]).toEqual(original);
+  });
+
   it("keeps flat regions flat and reinforces a lone dark pixel", () => {
     const flat = makeImage(3, 3, () => [200, 200, 200]);
     unsharp(flat, 1);
@@ -247,5 +265,20 @@ describe("preprocessPixels", () => {
     });
     expect(img.data[0]).toBe(img.data[1]);
     expect(img.data[1]).toBe(img.data[2]);
+  });
+
+  it("returns the same untouched image when all optional operations are disabled", () => {
+    const img = makeImage(2, 1, (x) => (x === 0 ? [20, 80, 120] : [200, 150, 100]));
+    const original = [...img.data];
+    const result = preprocessPixels(img, {
+      ...DEFAULT_OCR_PREPROCESS,
+      grayscale: false,
+      normalize: 0,
+      contrast: 1,
+      sharpen: 0,
+      threshold: "none",
+    });
+    expect(result).toBe(img);
+    expect([...img.data]).toEqual(original);
   });
 });

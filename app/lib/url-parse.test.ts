@@ -101,6 +101,7 @@ describe("pickString", () => {
   it("returns null for nullish", () => {
     expect(pickString(null)).toBeNull();
     expect(pickString(undefined)).toBeNull();
+    expect(pickString({ "@value": "not a string" })).toBeNull();
   });
 });
 
@@ -113,6 +114,9 @@ describe("pickStringArray", () => {
   });
   it("skips empties", () => {
     expect(pickStringArray(["", "  ", "kept"])).toEqual(["kept"]);
+    expect(pickStringArray("  ")).toEqual([]);
+    expect(pickStringArray({ value: "ignored" })).toEqual([]);
+    expect(pickStringArray(undefined)).toEqual([]);
   });
 });
 
@@ -129,6 +133,10 @@ describe("pickImage", () => {
   it("returns null for missing", () => {
     expect(pickImage(null)).toBeNull();
     expect(pickImage({})).toBeNull();
+    expect(pickImage("")).toBeNull();
+    expect(pickImage({ url: 3 })).toBeNull();
+    expect(pickImage([null, {}, ""])).toBeNull();
+    expect(pickImage(3)).toBeNull();
   });
 });
 
@@ -144,6 +152,8 @@ describe("pickDurationMin", () => {
   });
   it("returns the raw text for non-ISO inputs", () => {
     expect(pickDurationMin("about an hour")).toBe("about an hour");
+    expect(pickDurationMin("")).toBeNull();
+    expect(pickDurationMin("PT")).toBeNull();
   });
 });
 
@@ -196,5 +206,6 @@ describe("pickKeywords", () => {
   it("drops empty entries", () => {
     expect(pickKeywords("a,, ,b")).toEqual(["a", "b"]);
     expect(pickKeywords(null)).toEqual([]);
+    expect(pickKeywords("   ")).toEqual([]);
   });
 });

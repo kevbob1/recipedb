@@ -360,6 +360,17 @@ describe("diffDrafts", () => {
     ]);
     expect(diffDrafts(draft({ tags: ["a", "b"] }), draft({ tags: ["b", "a"] }))).toEqual([]);
   });
+
+  it("uses the position fallback when token similarity has no comparable words", () => {
+    expect(
+      diffDrafts(
+        draft({ ingredients: [ingredient("!!!")] }),
+        draft({ ingredients: [ingredient("salt")] }),
+      ),
+    ).toMatchObject([
+      { kind: "ingredient", action: "modify", beforeIndex: 0, afterIndex: 0 },
+    ]);
+  });
 });
 
 describe("pageTextChanges", () => {
@@ -495,5 +506,17 @@ describe("deriveRecipeAdjustments", () => {
         after: "Second edit",
       },
     ]);
+  });
+
+  it("omits unchanged human and machine events and sorts equal timestamps by id", () => {
+    const saved = draft();
+    const earlierId = event(1, "save", saved, saved);
+    const laterId = event(2, "reparse", saved, saved);
+    const sameTimestamp = new Date("2026-11-26T00:00:00.000Z");
+    earlierId.createdAt = sameTimestamp;
+    laterId.createdAt = sameTimestamp;
+
+    const result = deriveRecipeAdjustments([laterId, earlierId]);
+    expect(result).toEqual({ adjustments: [], machineAdjustments: [] });
   });
 });

@@ -32,6 +32,7 @@ beforeAll(async () => {
   writeFileSync(join(clientDir, "assets", "entry.client-abc123.js"), ENTRY);
   writeFileSync(join(clientDir, "assets", "root-abc123.css"), "body{}\n");
   writeFileSync(join(clientDir, "favicon.ico"), "icon");
+  writeFileSync(join(clientDir, "custom.data"), "data");
   // A file outside the client dir, to prove traversal is refused.
   writeFileSync(join(clientDir, "..", "outside-secret.txt"), "secret");
 
@@ -67,6 +68,18 @@ describe("resolveStaticAsset", () => {
     expect(resolveStaticAsset("/assets", clientDir)).toBeNull();
     expect(resolveStaticAsset("/..%2foutside-secret.txt", clientDir)).toBeNull();
     expect(resolveStaticAsset("/assets/../outside-secret.txt", clientDir)).toBeNull();
+    expect(resolveStaticAsset("", clientDir)).toBeNull();
+    expect(resolveStaticAsset("/%E0%A4%A", clientDir)).toBeNull();
+    expect(resolveStaticAsset("/%00", clientDir)).toBeNull();
+    expect(resolveStaticAsset("/not-found.js", clientDir)).toBeNull();
+  });
+
+  it("uses the short cache for unhashed files and a safe content-type fallback", () => {
+    const asset = resolveStaticAsset("/custom.data", clientDir);
+    expect(asset).toMatchObject({
+      contentType: "application/octet-stream",
+      cacheControl: "public, max-age=3600",
+    });
   });
 });
 
@@ -95,6 +108,14 @@ describe("handleStaticAsset over http", () => {
 
   it("leaves route requests to the router", async () => {
     const res = await fetch(`${baseUrl}/recipes/1/review`);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe("<!DOCTYPE html><h1>404</h1>");
+  });
+
+  it("leaves unsupported methods to the router", async () => {
+    const res = await fetch(`${baseUrl}/assets/entry.client-abc123.js`, {
+      method: "POST",
+    });
     expect(res.status).toBe(404);
     expect(await res.text()).toBe("<!DOCTYPE html><h1>404</h1>");
   });

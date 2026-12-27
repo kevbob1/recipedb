@@ -77,8 +77,9 @@ describe("Add flow state transitions", () => {
   });
 
   it("goes back without clearing flow data and restart resets everything", () => {
+    const initial = initialAddFlowState();
     const state = {
-      ...chooseEntry(initialAddFlowState(), "photo"),
+      ...chooseEntry(initial, "photo"),
       step: 3 as const,
       urlInput: "kept",
       error: "kept error",
@@ -94,6 +95,7 @@ describe("Add flow state transitions", () => {
       savedRecipeId: 42,
     });
     expect(goBack(backed)).toMatchObject({ step: 1, entry: "photo" });
+    expect(goBack(initial)).toBe(initial);
     expect(restart(state)).toEqual(initialAddFlowState());
   });
 
@@ -133,6 +135,16 @@ describe("Add flow commands", () => {
         },
       }),
     ).resolves.toMatchObject({ error: "Import rejected", submitInFlight: false });
+    await expect(
+      importUrl(state, "bad", {
+        fetchUrlImport: async () => {
+          throw "network unavailable";
+        },
+      }),
+    ).resolves.toMatchObject({
+      error: "Couldn't import that URL.",
+      submitInFlight: false,
+    });
   });
 
   it("rejects an oversized photo without recognition", async () => {
@@ -178,6 +190,17 @@ describe("Add flow commands", () => {
     });
     expect(result.recognized).toEqual(result.draft);
     expect(result.recognized).not.toBe(result.draft);
+
+    await expect(
+      recognizePhoto(initial, file, {
+        recognize: async () => {
+          throw "OCR failed";
+        },
+      }),
+    ).resolves.toMatchObject({
+      photo: { status: "error", file },
+      error: "OCR failed.",
+    });
   });
 
   it("keeps an imported snapshot isolated from edits and sends it with the save", async () => {
@@ -220,6 +243,14 @@ describe("Add flow commands", () => {
         },
       }),
     ).resolves.toMatchObject({ step: 1, savedRecipeId: null, error: "Save failed" });
+
+    await expect(
+      saveDraft(state, {
+        persist: async () => {
+          throw "persistence failed";
+        },
+      }),
+    ).resolves.toMatchObject({ error: "Couldn't save." });
   });
 
   it("summarizes an all-rejected batch without entering the running state", async () => {
@@ -235,6 +266,12 @@ describe("Add flow commands", () => {
       rejected: [{ name: "notes.txt", code: "not-image" }],
       summary: { total: 1 },
     });
+  });
+
+  it("returns the exact state when a batch is already running", async () => {
+    const state = initialAddFlowState();
+    state.bulk.running = true;
+    await expect(importFiles(state, [], bulkSeams())).resolves.toBe(state);
   });
 
   it("mirrors running status and isolates a row failure while continuing the batch", async () => {
@@ -331,6 +368,35 @@ describe("Add flow action bindings", () => {
 
     await actions.runBulk([image("ignored.jpg")]);
     expect(setState).not.toHaveBeenCalled();
+  });
+
+  it("handles blank URL actions and oversized capture action state", async () => {
+    let state = initialAddFlowState();
+    const snapshots: ReturnType<typeof initialAddFlowState>[] = [];
+    const setState = (
+      next:
+        | ReturnType<typeof initialAddFlowState>
+        | ((
+            current: ReturnType<typeof initialAddFlowState>,
+          ) => ReturnType<typeof initialAddFlowState>),
+    ) => {
+      state = typeof next === "function" ? next(state) : next;
+      snapshots.push(state);
+    };
+    const actions = createAddFlowActions(state, setState, {
+      fetchUrlImport: async () => ({ draft: state.draft }),
+      recognize: async () => "unused",
+      persist: async () => 1,
+      bulkSeams: bulkSeams(),
+      clearSaveError: vi.fn(),
+    });
+
+    await actions.runUrlImport();
+    expect(state.error).toBe("Paste a URL first.");
+    const tooLarge = new File([new Uint8Array(MAX_SCAN_UPLOAD_BYTES + 1)], "large.jpg");
+    await actions.captureAndOcr(tooLarge);
+    expect(state.error).toContain("larger than 15MB");
+    expect(snapshots.some((snapshot) => snapshot.photo.status === "idle")).toBe(true);
   });
 
   it("exposes URL and photo in-flight state before injected work resolves", async () => {

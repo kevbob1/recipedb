@@ -13,11 +13,13 @@
  *   - requireAuth redirects HTML, 401s API
  *   - requireAuth's "next" param is the original path
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashSync } from "@node-rs/argon2";
 import {
+  assertAuthEnvConfigured,
   assertHashIsArgon2id,
   buildSessionCookie,
+  getAuthEnv,
   requireAuth,
   verifyPassword,
 } from "./auth.server";
@@ -36,6 +38,7 @@ const PASSWORD = "open-sesame-42";
 let originalHash: string | undefined;
 let originalSecret: string | undefined;
 let originalCookieSecure: string | undefined;
+let originalNodeEnv: string | undefined;
 
 withDb();
 
@@ -43,6 +46,7 @@ beforeEach(() => {
   originalHash = process.env.FAMILY_PASSWORD_HASH;
   originalSecret = process.env.SESSION_SECRET;
   originalCookieSecure = process.env.COOKIE_SECURE;
+  originalNodeEnv = process.env.NODE_ENV;
   delete process.env.COOKIE_SECURE;
   process.env.FAMILY_PASSWORD_HASH = hashSync(PASSWORD);
   process.env.SESSION_SECRET = "test-secret-do-not-use-in-prod";
@@ -55,6 +59,45 @@ afterEach(() => {
   else process.env.SESSION_SECRET = originalSecret;
   if (originalCookieSecure === undefined) delete process.env.COOKIE_SECURE;
   else process.env.COOKIE_SECURE = originalCookieSecure;
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = originalNodeEnv;
+});
+
+describe("auth environment configuration", () => {
+  it("reads both configured values", () => {
+    expect(getAuthEnv()).toEqual({
+      familyPasswordHash: process.env.FAMILY_PASSWORD_HASH,
+      sessionSecret: process.env.SESSION_SECRET,
+    });
+  });
+
+  it("warns for missing values in development without throwing", () => {
+    delete process.env.FAMILY_PASSWORD_HASH;
+    delete process.env.SESSION_SECRET;
+    process.env.NODE_ENV = "development";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(() => assertAuthEnvConfigured()).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("FAMILY_PASSWORD_HASH, SESSION_SECRET"),
+    );
+    warn.mockRestore();
+  });
+
+  it("requires both values in production and succeeds when both exist", () => {
+    process.env.NODE_ENV = "production";
+    expect(() => assertAuthEnvConfigured()).not.toThrow();
+
+    delete process.env.FAMILY_PASSWORD_HASH;
+    expect(() => assertAuthEnvConfigured()).toThrow(
+      /missing required auth env: FAMILY_PASSWORD_HASH/,
+    );
+    process.env.FAMILY_PASSWORD_HASH = "configured";
+    delete process.env.SESSION_SECRET;
+    expect(() => assertAuthEnvConfigured()).toThrow(
+      /missing required auth env: SESSION_SECRET/,
+    );
+  });
 });
 
 /* ----------------------------- verifyPassword ----------------------------- */

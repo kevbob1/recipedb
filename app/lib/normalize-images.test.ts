@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getDb, getImagesDir } from "../db/client.server";
 import { recipes } from "../db/schema.server";
 import { executeSave } from "./draft-store.server";
@@ -97,5 +97,50 @@ describe("normalizeImages", () => {
         .where(eq(recipes.id, recipeId))
         .get()?.imageFilename,
     ).toBe("missing.jpeg");
+  });
+
+  it("reports a move failure without losing the source file", () => {
+    const recipeId = makeRecipe();
+    const source = path.join(getImagesDir(), "legacy.png");
+    fs.writeFileSync(source, "cover");
+    getDb()
+      .update(recipes)
+      .set({ imageFilename: "legacy.png" })
+      .where(eq(recipes.id, recipeId))
+      .run();
+    const rename = vi.spyOn(fs, "renameSync").mockImplementation(() => {
+      throw new Error("read-only filesystem");
+    });
+
+    try {
+      const result = normalizeImages();
+      expect(result.failed).toEqual([
+        { recipeId, from: "legacy.png", reason: "read-only filesystem" },
+      ]);
+      expect(fs.readFileSync(source, "utf8")).toBe("cover");
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
+  it("continues after an orphan unlink failure and records it", () => {
+    const orphan = path.join(getImagesDir(), "orphan.png");
+    fs.writeFileSync(orphan, "orphan");
+    const unlink = vi.spyOn(fs, "unlinkSync").mockImplementation(() => {
+      throw new Error("permission denied");
+    });
+
+    try {
+      const result = normalizeImages();
+      expect(result.failed).toContainEqual({
+        recipeId: 0,
+        from: "orphan.png",
+        reason: "permission denied",
+      });
+      expect(result.orphans.deleted).toEqual([]);
+      expect(fs.existsSync(orphan)).toBe(true);
+    } finally {
+      unlink.mockRestore();
+    }
   });
 });

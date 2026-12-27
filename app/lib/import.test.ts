@@ -5,8 +5,13 @@
  * caller — stamps provenance and initial confidence, so a route can never
  * double-stamp a draft that already carries them.
  */
-import { describe, expect, it } from "vitest";
-import { createDraft, type ScrapedRecipeData } from "./import";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createDraft,
+  ImportSeamError,
+  requestUrlImport,
+  type ScrapedRecipeData,
+} from "./import";
 
 const scraperData: ScrapedRecipeData = {
   title: "  Chicken Soup  ",
@@ -26,6 +31,63 @@ const scraperData: ScrapedRecipeData = {
   steps: [{ position: 1, text: "Simmer everything." }],
   raw: '{"title":"Chicken Soup"}',
 };
+
+describe("requestUrlImport", () => {
+  it("returns a successful server response", async () => {
+    const draft = createDraft({
+      kind: "url",
+      url: "https://example.test/recipe",
+      data: scraperData,
+    });
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({ draft, imageFilename: null }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await expect(requestUrlImport("https://example.test/recipe")).resolves.toEqual({
+        draft,
+        imageFilename: null,
+      });
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/import-url",
+        expect.objectContaining({ method: "POST" }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("uses the server message and code for an application error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({ error: "fetch-failed", message: "Page unavailable" }, { status: 400 }),
+      ),
+    );
+    try {
+      await expect(requestUrlImport("example.test")).rejects.toMatchObject({
+        name: "ImportSeamError",
+        message: "Page unavailable",
+        code: "fetch-failed",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("uses a fallback message and code for a failed response without an error body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+    try {
+      await expect(requestUrlImport("example.test")).rejects.toMatchObject({
+        message: "Couldn't import that URL.",
+        code: "import-failed",
+      });
+      expect(new ImportSeamError("message", "code")).toBeInstanceOf(Error);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe("createDraft — url adapter", () => {
   it("stamps url provenance and normalizes scraper data", () => {

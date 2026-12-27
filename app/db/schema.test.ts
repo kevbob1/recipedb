@@ -13,6 +13,7 @@ import { getDb, getRawSqlite } from "./client.server";
 import {
   CATEGORIES,
   ingredientLines,
+  ocrTrainingSamples,
   recipes,
   saveEvents,
   type NewRecipe,
@@ -122,5 +123,47 @@ describe("save event schema", () => {
   it("cascades save events when their recipe is deleted", () => {
     const foreignKey = getTableConfig(saveEvents).foreignKeys[0];
     expect(foreignKey?.onDelete).toBe("cascade");
+  });
+});
+
+describe("schema defaults", () => {
+  it("applies recipe, quantity, and OCR sample defaults when columns are omitted", () => {
+    const db = getDb();
+    const [recipe] = db
+      .insert(recipes)
+      .values({
+        title: "Defaults",
+        category: "other",
+        sourceType: "scan",
+      })
+      .returning()
+      .all();
+    expect(recipe).toMatchObject({ isDraft: true, favorite: false });
+    expect(recipe?.createdAt).toBeInstanceOf(Date);
+    expect(recipe?.updatedAt).toBeInstanceOf(Date);
+
+    const [line] = db
+      .insert(ingredientLines)
+      .values({
+        recipeId: recipe!.id,
+        qty: "",
+        item: "salt",
+        position: 1,
+      })
+      .returning()
+      .all();
+    expect(line?.qtyParseStatus).toBe("unparsed");
+
+    const [sample] = db
+      .insert(ocrTrainingSamples)
+      .values({
+        recipeId: recipe!.id,
+        pageNo: 1,
+        rawOcrText: "Defaults",
+      })
+      .returning()
+      .all();
+    expect(sample?.source).toBe("scan");
+    expect(sample?.createdAt).toBeInstanceOf(Date);
   });
 });
