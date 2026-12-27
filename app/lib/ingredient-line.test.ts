@@ -247,6 +247,11 @@ describe("formatAmount", () => {
     expect(formatAmount(2.4)).toBe("2.4");
     expect(formatAmount(0.7)).toBe("0.7");
   });
+
+  it("passes non-finite numeric values through unchanged", () => {
+    expect(formatAmount(Number.POSITIVE_INFINITY)).toBe("Infinity");
+    expect(formatAmount(Number.NaN)).toBe("NaN");
+  });
 });
 
 describe("scale", () => {

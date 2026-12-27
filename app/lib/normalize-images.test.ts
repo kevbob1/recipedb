@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { getDb, getImagesDir } from "../db/client.server";
-import { recipes } from "../db/schema.server";
+import { getDb, getImagesDir, getRawSqlite } from "../db/client.server";
+import { ocrTrainingSamples, recipePages, recipes } from "../db/schema.server";
 import { executeSave } from "./draft-store.server";
 import { createDraft } from "./import";
 import { normalizeImages } from "./normalize-images.server";
@@ -123,6 +123,76 @@ describe("normalizeImages", () => {
     }
   });
 
+  it("rolls a moved image back when updating its database pointer fails", () => {
+    const recipeId = makeRecipe();
+    const source = path.join(getImagesDir(), "legacy.png");
+    fs.writeFileSync(source, "cover");
+    getDb()
+      .update(recipes)
+      .set({ imageFilename: "legacy.png" })
+      .where(eq(recipes.id, recipeId))
+      .run();
+    const trigger = `fail_normalize_${recipeId}`;
+    getRawSqlite().exec(
+      `CREATE TRIGGER ${trigger} BEFORE UPDATE ON recipes BEGIN SELECT RAISE(FAIL, 'update blocked'); END`,
+    );
+
+    try {
+      expect(normalizeImages().failed).toEqual([
+        { recipeId, from: "legacy.png", reason: "update blocked" },
+      ]);
+      expect(fs.readFileSync(source, "utf8")).toBe("cover");
+      expect(fs.existsSync(path.join(getImagesDir(), String(recipeId), "original.png"))).toBe(false);
+    } finally {
+      getRawSqlite().exec(`DROP TRIGGER ${trigger}`);
+    }
+  });
+
+  it("ignores non-file directory entries and handles a missing images directory", () => {
+    fs.writeFileSync(path.join(getImagesDir(), "target.png"), "target");
+    fs.symlinkSync(
+      path.join(getImagesDir(), "target.png"),
+      path.join(getImagesDir(), "link.png"),
+    );
+
+    expect(normalizeImages({ keepOrphans: true }).orphans).toEqual({
+      reported: ["target.png"],
+    });
+
+    fs.rmSync(getImagesDir(), { recursive: true, force: true });
+    expect(normalizeImages().orphans).toEqual({ deleted: [] });
+    fs.mkdirSync(getImagesDir(), { recursive: true });
+  });
+
+  it("keeps recipe-page and OCR-training captures referenced", () => {
+    const recipeId = makeRecipe();
+    getDb()
+      .insert(recipePages)
+      .values({
+        recipeId,
+        pageNo: 1,
+        imageFilename: "page.png",
+        rawOcrText: "page text",
+      })
+      .run();
+    getDb()
+      .insert(ocrTrainingSamples)
+      .values({
+        recipeId,
+        pageNo: 1,
+        imageFilename: "sample.png",
+        rawOcrText: "sample text",
+      })
+      .run();
+    fs.writeFileSync(path.join(getImagesDir(), "page.png"), "page");
+    fs.writeFileSync(path.join(getImagesDir(), "sample.png"), "sample");
+    fs.writeFileSync(path.join(getImagesDir(), "orphan.png"), "orphan");
+
+    expect(normalizeImages({ keepOrphans: true }).orphans).toEqual({
+      reported: ["orphan.png"],
+    });
+  });
+
   it("continues after an orphan unlink failure and records it", () => {
     const orphan = path.join(getImagesDir(), "orphan.png");
     fs.writeFileSync(orphan, "orphan");
@@ -139,6 +209,24 @@ describe("normalizeImages", () => {
       });
       expect(result.orphans.deleted).toEqual([]);
       expect(fs.existsSync(orphan)).toBe(true);
+    } finally {
+      unlink.mockRestore();
+    }
+  });
+
+  it("records non-Error orphan delete failures", () => {
+    const orphan = path.join(getImagesDir(), "orphan.png");
+    fs.writeFileSync(orphan, "orphan");
+    const unlink = vi.spyOn(fs, "unlinkSync").mockImplementation(() => {
+      throw "denied";
+    });
+
+    try {
+      expect(normalizeImages().failed).toContainEqual({
+        recipeId: 0,
+        from: "orphan.png",
+        reason: "orphan-delete-failed",
+      });
     } finally {
       unlink.mockRestore();
     }

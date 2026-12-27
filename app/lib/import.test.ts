@@ -12,6 +12,7 @@ import {
   requestUrlImport,
   type ScrapedRecipeData,
 } from "./import";
+import { fromText } from "./ingredient-line";
 
 const scraperData: ScrapedRecipeData = {
   title: "  Chicken Soup  ",
@@ -138,6 +139,38 @@ describe("createDraft — url adapter", () => {
     expect(draft.raw).toBeUndefined();
   });
 
+  it("accepts an exact category name from the page keywords", () => {
+    const draft = createDraft({
+      kind: "url",
+      url: "https://example.test/bread",
+      data: { ...scraperData, categoryKeywords: ["other"] },
+    });
+
+    expect(draft.category).toBe("other");
+  });
+
+  it("maps the remaining recognized category keywords", () => {
+    const categories = [
+      ["salad", "salad"],
+      ["bread", "bread"],
+      ["cookies", "cookies"],
+      ["cake", "cake"],
+      ["pie", "pie"],
+      ["dessert", "dessert"],
+      ["skillet", "one-dish"],
+    ] as const;
+
+    for (const [keyword, category] of categories) {
+      expect(
+        createDraft({
+          kind: "url",
+          url: "https://example.test/recipe",
+          data: { ...scraperData, categoryKeywords: [keyword] },
+        }).category,
+      ).toBe(category);
+    }
+  });
+
   it("ignores caller-supplied provenance: input carries data only", () => {
     // A structural proxy for the double-stamp bug: UrlDraftInput has no
     // sourceType field, so nothing a caller passes can overwrite the stamp.
@@ -231,6 +264,29 @@ describe("createDraft — scan adapter", () => {
       "Stir the sauce v4 tsp. Worcestershire sauce",
     ]);
     expect(draft.ingredients).toEqual([]);
+  });
+
+  it("skips long OCR body lines and selects a later short title", () => {
+    const draft = createDraft({
+      kind: "scan",
+      text: [
+        "abc",
+        "x".repeat(141),
+        "Flour recipe",
+        "Ingredients",
+        "1 cup flour",
+        "Instructions",
+        "2. Mix.",
+      ].join("\n"),
+    });
+
+    expect(draft.title).toBe("Flour recipe");
+    expect(draft.ingredients.map(({ text }) => text)).toEqual(["1 cup flour"]);
+    expect(draft.steps.map(({ text }) => text)).toEqual(["Mix."]);
+  });
+
+  it("marks ranges unparseable when a nonempty endpoint is not numeric", () => {
+    expect(fromText("2 to salt").qtyParseStatus).toBe("unparseable");
   });
 });
 

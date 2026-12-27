@@ -207,6 +207,43 @@ describe("importFromUrl — recipe-scrapers path", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("flattens multiple groups and handles parsed ingredients without a quantity", async () => {
+    mocks.scrapeRecipe.mockResolvedValue(
+      scraperResult({
+        image: undefined,
+        ingredients: [
+          { items: [{ value: "  flour  ", parsed: { quantity: null, quantity2: null, unitOfMeasure: " ", description: "" } }] },
+          { items: [{ value: "  salt to taste  " }] },
+        ],
+        instructions: [{ items: [] }, { items: [{ value: " Stir. " }] }],
+      }),
+    );
+    mocks.fetch.mockResolvedValueOnce(htmlResponse(PAGE));
+
+    const result = await importFromUrl("example.com/pasta");
+
+    expect(result.data.ingredients).toMatchObject([
+      { text: "flour", qty: "", unit: null, item: "flour", confidence: "warn" },
+      { text: "salt to taste", qty: "", item: "salt to taste", confidence: "warn" },
+    ]);
+    expect(result.data.steps).toEqual([{ position: 1, text: "Stir." }]);
+  });
+
+  it("ignores a malformed scraper raw payload when looking for its image", async () => {
+    mocks.scrapeRecipe.mockResolvedValue(scraperResult());
+    mocks.fetch.mockResolvedValueOnce(htmlResponse(PAGE));
+    const stringify = vi.spyOn(JSON, "stringify").mockImplementation(() => "{invalid");
+
+    try {
+      const result = await importFromUrl("example.com/pasta");
+      expect(result.data.title).toBe("Weeknight Pasta");
+      expect(result.imageFilename).toBeNull();
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
   it("keeps the import when the image fetch fails (best effort)", async () => {
     mocks.scrapeRecipe.mockResolvedValue(scraperResult());
     mocks.fetch
