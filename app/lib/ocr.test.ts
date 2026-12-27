@@ -87,4 +87,8 @@ describe("guessCategory", () => {
   it("falls back to 'other' for unknown text", () => {
     expect(guessCategory("Mystery Loaf")).toBe("other");
   });
+
+  it("accepts an exact normalized category name", () => {
+    expect(guessCategory("other")).toBe("other");
+  });
 });

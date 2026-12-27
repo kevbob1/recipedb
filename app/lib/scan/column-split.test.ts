@@ -32,6 +32,13 @@ describe("splitScanIngredientLine", () => {
   });
 
   it.each([
+    "          1 cup flour",
+    "1 cup flour          sugar",
+  ])("rejects a wide gap without two quantity-led ingredients: %s", (text) => {
+    expect(splitScanIngredientLine(text)).toEqual([text.trim()]);
+  });
+
+  it.each([
     "1 cup flour and sugar",
     "flour 2 tbsp sugar",
     "1 cup 2 tbsp sugar",
@@ -56,6 +63,12 @@ describe("splitScanIngredientLine", () => {
     expect(splitScanIngredientLine("4 cup flour")).toEqual(["4 cup flour"]);
     expect(splitScanIngredientLine("1 cup flour and v4 tsp sauce")).toEqual([
       "1 cup flour and v4 tsp sauce",
+    ]);
+  });
+
+  it("does not split a second quantity inside a parenthetical amount", () => {
+    expect(splitScanIngredientLine("1 cup flour (about 2 tbsp sugar)")).toEqual([
+      "1 cup flour (about 2 tbsp sugar)",
     ]);
   });
 

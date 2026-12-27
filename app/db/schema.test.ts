@@ -15,7 +15,10 @@ import {
   ingredientLines,
   ocrTrainingSamples,
   recipes,
+  recipePages,
   saveEvents,
+  steps,
+  tags,
   type NewRecipe,
 } from "./schema.server";
 import { withDb } from "../lib/testing/with-db";
@@ -123,6 +126,21 @@ describe("save event schema", () => {
   it("cascades save events when their recipe is deleted", () => {
     const foreignKey = getTableConfig(saveEvents).foreignKeys[0];
     expect(foreignKey?.onDelete).toBe("cascade");
+  });
+});
+
+describe("child table foreign keys", () => {
+  it("uses recipe cascades for all recipe-owned rows", () => {
+    for (const table of [
+      ingredientLines,
+      steps,
+      tags,
+      recipePages,
+      ocrTrainingSamples,
+      saveEvents,
+    ]) {
+      expect(getTableConfig(table).foreignKeys[0]?.onDelete).toBe("cascade");
+    }
   });
 });
 

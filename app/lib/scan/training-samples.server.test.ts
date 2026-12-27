@@ -103,6 +103,46 @@ describe("OCR training sample lifecycle", () => {
     });
   });
 
+  it("reparse preserves acceptance for existing pages and leaves new pages unaccepted", () => {
+    const recipeId = makeRecipe();
+    const acceptedAt = new Date("2026-03-04T05:06:07.000Z");
+    captureTrainingSamples(
+      getDb(),
+      recipeId,
+      [{ pageNo: 1, imageFilename: null, rawOcrText: "accepted" }],
+      { mode: "backfill", acceptedAt },
+    );
+
+    captureTrainingSamples(
+      getDb(),
+      recipeId,
+      [
+        { pageNo: 1, imageFilename: null, rawOcrText: "updated" },
+        { pageNo: 3, imageFilename: null, rawOcrText: "new page" },
+      ],
+      { mode: "reparse" },
+    );
+
+    expect(samplesFor(recipeId)).toEqual([
+      expect.objectContaining({ pageNo: 1, acceptedAt }),
+      expect.objectContaining({ pageNo: 3, acceptedAt: null }),
+    ]);
+  });
+
+  it("uses empty text when a page has no OCR text", () => {
+    const recipeId = makeRecipe();
+    captureTrainingSamples(
+      getDb(),
+      recipeId,
+      [{ pageNo: 999, imageFilename: null }],
+      { mode: "initial" },
+    );
+    expect(samplesFor(recipeId)[0]).toMatchObject({
+      rawOcrText: "",
+      correctedText: "",
+    });
+  });
+
   it("shares accepted and reviewed-set policy for single and bulk lookups", () => {
     const firstId = makeRecipe();
     const secondId = makeRecipe();

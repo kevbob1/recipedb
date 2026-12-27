@@ -112,6 +112,27 @@ describe("rasterizeSourcePdf", () => {
     );
   });
 
+  it("ignores unrelated outputs and sorts numbered pages before storing", async () => {
+    const dataDir = makeDataDir();
+    const recipeDir = path.join(dataDir, "images", "13");
+    fs.mkdirSync(recipeDir, { recursive: true });
+    fs.writeFileSync(path.join(recipeDir, "source.pdf"), makePdf(2));
+
+    const pages = await rasterizeSourcePdf(dataDir, 13, async (_source, prefix) => {
+      fs.writeFileSync(`${prefix}-2.png`, Buffer.from("second"));
+      fs.writeFileSync(`${prefix}-notes.txt`, Buffer.from("ignore"));
+      fs.writeFileSync(`${prefix}-1.png`, Buffer.from("first"));
+    });
+
+    expect(pages.map((page) => page.pageNumber)).toEqual([1, 2]);
+    expect(
+      fs.readFileSync(path.join(dataDir, "images", "13", "page-1.png")),
+    ).toEqual(Buffer.from("first"));
+    expect(
+      fs.readFileSync(path.join(dataDir, "images", "13", "page-2.png")),
+    ).toEqual(Buffer.from("second"));
+  });
+
   it("reports a spawn failure when pdftoppm cannot start", async () => {
     const dataDir = makeDataDir();
     const recipeDir = path.join(dataDir, "images", "12");

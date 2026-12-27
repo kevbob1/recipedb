@@ -161,6 +161,11 @@ describe("assertHashIsArgon2id", () => {
 /* ----------------------------- session cookies ----------------------------- */
 
 describe("buildSessionCookie / parseSessionValue", () => {
+  it("requires SESSION_SECRET before issuing a cookie", () => {
+    delete process.env.SESSION_SECRET;
+    expect(() => buildSessionCookie()).toThrow(/SESSION_SECRET is required/);
+  });
+
   it("round-trips a freshly issued cookie", () => {
     const cookie = buildSessionCookie();
     const value = extractCookieValue(cookie, SESSION_COOKIE_NAME);
@@ -222,6 +227,10 @@ describe("buildSessionCookie / parseSessionValue", () => {
     expect(parseSessionValue("not-a-cookie")).toBeNull();
   });
 
+  it("rejects a signature that is not valid base64url", () => {
+    expect(parseSessionValue(`${Date.now()}.!!!!`)).toBeNull();
+  });
+
   it("rejects a value with a non-numeric timestamp", () => {
     expect(parseSessionValue("abc.somesig")).toBeNull();
   });
@@ -280,6 +289,13 @@ describe("shouldUseSecureCookie", () => {
       headers: { "x-forwarded-proto": "https, http" },
     });
     expect(shouldUseSecureCookie(req)).toBe(true);
+  });
+
+  it("falls back when the first forwarded-proto value is empty", () => {
+    const req = new Request("http://recipedb:3000/login", {
+      headers: { "x-forwarded-proto": ",https" },
+    });
+    expect(shouldUseSecureCookie(req)).toBe(false);
   });
 
   it("falls back to the request URL scheme when no header is present", () => {
@@ -348,6 +364,14 @@ describe("readSessionFromRequest", () => {
       headers: {
         cookie: `preference=dark; ${SESSION_COOKIE_NAME}=${value}; tracker=ignored`,
       },
+    });
+    expect(readSessionFromRequest(req)).not.toBeNull();
+  });
+
+  it("skips malformed cookie fields before the session cookie", () => {
+    const value = extractCookieValue(buildSessionCookie(), SESSION_COOKIE_NAME);
+    const req = new Request("https://x/", {
+      headers: { cookie: `; =broken; ${SESSION_COOKIE_NAME}=${value}` },
     });
     expect(readSessionFromRequest(req)).not.toBeNull();
   });

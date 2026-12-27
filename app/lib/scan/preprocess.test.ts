@@ -86,6 +86,13 @@ describe("preprocessFixture", () => {
   it("rejects bytes that are not an image", async () => {
     await expect(preprocessFixture(Buffer.from("not an image"), OPTIONS)).rejects.toThrow();
   });
+
+  it("rejects an image whose metadata has zero dimensions", async () => {
+    const zeroSizedSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>',
+    );
+    await expect(preprocessFixture(zeroSizedSvg, OPTIONS)).rejects.toThrow();
+  });
 });
 
 describe("autoOrientOnly", () => {

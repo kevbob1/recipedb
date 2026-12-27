@@ -59,7 +59,7 @@ function hasConnectorBefore(text: string, start: number): boolean {
 function splitAtWideGap(text: string): string[] | null {
   const gap = new RegExp(String.raw`[\t \f\v]{${COLUMN_GAP_MIN_WHITESPACE},}`);
   const match = gap.exec(text);
-  if (!match || match.index === 0) return null;
+  if (!match) return null;
   const left = text.slice(0, match.index).trim();
   const right = text.slice(match.index + match[0].length).trim();
   if (

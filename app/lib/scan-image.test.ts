@@ -39,6 +39,7 @@ import {
   handleReOcrRequest,
   handleScanImageRequest,
   reocrRecipe,
+  readStoredImage,
   saveOriginalScanImage,
   savePageScanImage,
   saveSourcePdf,
@@ -223,6 +224,19 @@ describe("validateScanUpload", () => {
     expect(resolveStoredFilePath(getImagesDir(), "12/original.png")).toBe(
       path.join(getImagesDir(), "12", "original.png"),
     );
+  });
+
+  it("returns null for unreadable files and unsupported stored extensions", () => {
+    const imagesDir = getImagesDir();
+    const recipeDir = path.join(imagesDir, "987650");
+    fs.mkdirSync(recipeDir, { recursive: true });
+    fs.writeFileSync(path.join(recipeDir, "notes.txt"), "not an image");
+    fs.mkdirSync(path.join(recipeDir, "directory.png"));
+
+    expect(readStoredImage("../outside.png")).toBeNull();
+    expect(readStoredImage("987650/missing.png")).toBeNull();
+    expect(readStoredImage("987650/notes.txt")).toBeNull();
+    expect(readStoredImage("987650/directory.png")).toBeNull();
   });
 });
 
@@ -523,6 +537,26 @@ describe("POST /api/save-draft multipart page rasters + source PDF", () => {
     expect(error).toMatchObject({
       code: "image-write-failed",
       message: expect.stringContaining("Could not store scan page 1:"),
+    });
+  });
+
+  it("reports an original capture write failure", () => {
+    const recipeId = 987653;
+    const blockedPath = path.join(getImagesDir(), String(recipeId));
+    fs.mkdirSync(getImagesDir(), { recursive: true });
+    fs.writeFileSync(blockedPath, "not a directory");
+
+    let error: unknown;
+    try {
+      saveOriginalScanImage(recipeId, pngBytes());
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(ScanImageError);
+    expect(error).toMatchObject({
+      code: "image-write-failed",
+      message: expect.stringContaining("Could not store the scan capture:"),
     });
   });
 
